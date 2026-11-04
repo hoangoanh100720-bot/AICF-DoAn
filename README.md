@@ -39,7 +39,8 @@ AICF-DoAn/
 │   │       ├── firebase/        cấu hình, đăng nhập Google, thông báo đẩy
 │   │       ├── ui/              component dùng chung (sheet, form tự sinh…), trang CRUD tổng quát
 │   │       └── pages/           từng màn hình + hộp thoại bill / chọn món / thanh toán
-│   ├── android/                 dự án Android (Capacitor) – mở bằng Android Studio
+│   ├── android/                 dự án Android (Capacitor) – MỞ THƯ MỤC NÀY bằng Android Studio
+│   │   └── capacitor-libs/      thư viện Capacitor chép sẵn (không cần npm install)
 │   ├── tests/e2e.mjs            kiểm thử giao diện đầu-cuối (Chrome headless)
 │   ├── capacitor.config.json
 │   └── package.json
@@ -97,24 +98,29 @@ Tài khoản ban đầu (tạo tự động lần đầu chạy; màn đăng nh�
 
 ---
 
-## 2. App Android (Capacitor)
+## 2. App Android – mở bằng Android Studio
 
-File cài: `frontend/android/app/build/outputs/apk/debug/app-debug.apk`.
+**Mở thẳng được, không cần cài Node.js / npm:**
 
-Build lại sau khi sửa giao diện:
+1. Chạy backend trước: `cd backend` → `run.cmd` (app Android cần máy chủ này để lấy dữ liệu).
+2. Android Studio → **File → Open** → chọn thư mục **`frontend/android`** (không phải thư mục gốc `AICF-DoAn`).
+3. Chờ Gradle Sync xong (lần đầu tải thư viện mất vài phút).
+4. Chọn máy ảo hoặc điện thoại thật → bấm **Run ▶**.
 
-```bat
-cd frontend
-npm install               (lần đầu)
-npx cap sync android      (chép www/ vào app Android + cập nhật plugin)
-npx cap open android      (mở Android Studio → Run)
-:: hoặc build APK bằng dòng lệnh:
-cd android && gradlew.bat assembleDebug
-```
+Đăng nhập bằng `nhanvien / nhanvien123` (hoặc `chu / chu123`, `quanly / quanly123`).
 
-- **Địa chỉ máy chủ:** app trên máy ảo mặc định gọi `http://10.0.2.2:8090` (= máy tính chạy máy ảo). Điện thoại thật: ở màn Đăng nhập bấm *Địa chỉ máy chủ* → nhập `http://<IP máy tính>:8090` → *Kiểm tra & lưu*.
+| Cần biết | |
+|---|---|
+| **Sửa giao diện** | Sửa code trong `frontend/www/` rồi bấm Run lại: mỗi lần build, Gradle tự chép `frontend/www` vào `app/src/main/assets/public` (task `copyWebAssets` trong `app/build.gradle`) |
+| **Code Android (Java)** | `frontend/android/app/src/main/java/vn/aicf/mobile/MainActivity.java`, `AndroidManifest.xml`, `res/` |
+| **Thư viện Capacitor** | chép sẵn trong `frontend/android/capacitor-libs/` (lõi + 3 plugin). Chỉ khi nâng cấp / thêm plugin mới cần `cd frontend` → `npm install` → `npm run sync` |
+| **Phiên bản** | Gradle 9.5.0, Android Gradle Plugin 8.13, compileSdk 36, minSdk 24 (Android 7.0). Dùng được JDK có sẵn trong Android Studio (JDK 21–25) |
+| **File APK** | `frontend/android/app/build/outputs/apk/debug/app-debug.apk` (hoặc dòng lệnh: `cd frontend/android` → `gradlew.bat assembleDebug`) |
+
+- **Địa chỉ máy chủ:** app trên máy ảo mặc định gọi `http://10.0.2.2:8090` (= máy tính chạy máy ảo). Điện thoại thật: ở màn Đăng nhập bấm *Địa chỉ máy chủ* → nhập `http://<IP máy tính>:8090` → *Kiểm tra & lưu* (điện thoại và máy tính cùng Wi-Fi).
 - **SQLite trên điện thoại:** plugin `@capacitor-community/sqlite`, CSDL `aicf_local` gồm 3 bảng `kv`, `cart_items` (phiếu gọi món nháp), `cached_products` (xem `frontend/www/js/data/local-db.js`). Trên trình duyệt (PWA) không có SQLite nên dùng localStorage với cùng giao diện hàm.
 - Plugin dùng: `@capacitor-community/sqlite`, `@capacitor/push-notifications`, `@capacitor/app` (nút Back cứng: đóng hộp thoại đang mở trước, rồi mới lùi màn).
+- **Thông báo đẩy trên Android** dùng `frontend/android/app/google-services.json` (dự án Firebase `aicf-coffee-mobile`, đã có trên Git) và `NATIVE_PUSH_ENABLED = true` trong `firebase-config.js`.
 
 ---
 
@@ -130,7 +136,7 @@ Các bước:
 2. **Backend:** *Project settings → Service accounts → Generate new private key* → lưu thành `backend/data/firebase-service-account.json` → khởi động lại backend (log báo `Firebase: đã kết nối dự án …`).
 3. **App web:** *Project settings → General → Add app (Web)* → chép cấu hình vào `frontend/www/js/firebase/firebase-config.js`.
    *Authentication → Sign-in method* → bật **Google**. *Cloud Messaging → Web Push certificates* → tạo khóa → dán vào `VAPID_KEY`.
-4. **App Android:** *Add app (Android)*, package `vn.aicf.mobile` → tải `google-services.json` vào `frontend/android/app/` → đặt `NATIVE_PUSH_ENABLED = true` → `npx cap sync android` và build lại.
+4. **App Android:** *Add app (Android)*, package `vn.aicf.mobile` → tải `google-services.json` vào `frontend/android/app/` → đặt `NATIVE_PUSH_ENABLED = true` → build lại trong Android Studio. (Dự án đã có sẵn file này.)
 5. Trong app: *Thêm / Tôi → Bật thông báo đẩy*.
 
 > File service account là **bí mật** (đã có trong `.gitignore`). Cấu hình web trong `firebase-config.js` là khóa công khai phía client, đưa vào app được.

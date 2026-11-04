@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "710716423357",
+    "project_id": "aicf-coffee-mobile",
+    "storage_bucket": "aicf-coffee-mobile.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:710716423357:android:ff7da4381115b695ee4bd4",
+        "android_client_info": {
+          "package_name": "vn.aicf.mobile"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "710716423357-bu0v56a91pbrdont8pd4f3uukh1b3upn.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBt7blnTkzxr22-BKj1rI8dsBd-JaeDjQs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "710716423357-bu0v56a91pbrdont8pd4f3uukh1b3upn.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

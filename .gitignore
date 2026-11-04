@@ -9,7 +9,6 @@ firebase-service-account.json
 # Frontend
 frontend/node_modules/
 frontend/tests/ket-qua/
-frontend/android/app/google-services.json
 
 # IDE
 .idea/

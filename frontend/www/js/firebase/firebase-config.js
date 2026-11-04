@@ -30,7 +30,7 @@ export const VAPID_KEY = 'BGhnhQBmEX6HBwkChaBmMul37xnTuwzXrOmAJa--5H-9oZZkkeH_Vc
  * Bật thông báo đẩy trong app Android. CHỈ bật sau khi đã có google-services.json,
  * nếu không app Android sẽ lỗi khi đăng ký nhận thông báo.
  */
-export const NATIVE_PUSH_ENABLED = false;
+export const NATIVE_PUSH_ENABLED = true;
 
 /** Phiên bản Firebase JS SDK tải từ CDN chính thức của Google. */
 export const FIREBASE_SDK_VERSION = '10.14.1';

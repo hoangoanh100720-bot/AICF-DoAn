@@ -89,13 +89,8 @@ lint/tmp/
 # Android Profiling
 *.hprof
 
-# Cordova plugins for Capacitor
-capacitor-cordova-android-plugins
-
-# Copied web assets
+# Giao diện web: Gradle tự chép từ frontend/www mỗi lần build (task copyWebAssets trong app/build.gradle)
 app/src/main/assets/public
 
-# Generated Config files
-app/src/main/assets/capacitor.config.json
-app/src/main/assets/capacitor.plugins.json
-app/src/main/res/xml/config.xml
+# capacitor-cordova-android-plugins/, assets/capacitor.config.json, capacitor.plugins.json, res/xml/config.xml
+# do Capacitor sinh ra nhưng VẪN đưa lên Git để clone về mở bằng Android Studio là build được ngay.

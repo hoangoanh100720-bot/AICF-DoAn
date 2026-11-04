@@ -44,6 +44,24 @@ dependencies {
 
 apply from: 'capacitor.build.gradle'
 
+// Chép giao diện app (frontend/www: HTML, CSS, JS) vào assets/public trước mỗi lần build.
+// Nhờ vậy sửa code trong frontend/www rồi bấm Run trong Android Studio là app có bản mới,
+// không cần chạy "npx cap sync". cordova.js / cordova_plugins.js là 2 file rỗng Capacitor cần có.
+def webDir = file('../../www')
+def publicDir = file('src/main/assets/public')
+tasks.register('copyWebAssets', Sync) {
+    from webDir
+    into publicDir
+    preserve { include 'cordova.js', 'cordova_plugins.js' }
+    doLast {
+        ['cordova.js', 'cordova_plugins.js'].each { n ->
+            def f = new File(publicDir, n)
+            if (!f.exists()) f.text = ''
+        }
+    }
+}
+preBuild.dependsOn 'copyWebAssets'
+
 try {
     def servicesJSON = file('google-services.json')
     if (servicesJSON.text) {

@@ -1,5 +1,14 @@
+// Dự án Android của AICF Coffee - mở thư mục frontend/android bằng Android Studio là build / chạy được ngay.
+//
+// Thư viện Capacitor (lõi + plugin) được chép sẵn vào capacitor-libs/ (xem frontend/scripts/vendor-android-libs.mjs)
+// thay vì đọc trong ../node_modules như mặc định -> clone từ Git về không cần cài Node.js / npm install.
+// Vì vậy KHÔNG dùng capacitor.settings.gradle (file đó Capacitor tự sinh, trỏ vào node_modules).
+
 include ':app'
 include ':capacitor-cordova-android-plugins'
 project(':capacitor-cordova-android-plugins').projectDir = new File('./capacitor-cordova-android-plugins/')
 
-apply from: 'capacitor.settings.gradle'
+['capacitor-android', 'capacitor-app', 'capacitor-push-notifications', 'capacitor-community-sqlite'].each { name ->
+    include ":${name}"
+    project(":${name}").projectDir = new File(settingsDir, "capacitor-libs/${name}")
+}

@@ -4,9 +4,10 @@
   "private": true,
   "description": "AICF Coffee cho chủ quán, quản lý, nhân viên (PWA + Android bằng Capacitor)",
   "scripts": {
-    "sync": "cap sync android",
+    "sync": "cap sync android && node scripts/vendor-android-libs.mjs",
+    "android:libs": "node scripts/vendor-android-libs.mjs",
     "open": "cap open android",
-    "build:apk": "cap sync android && cd android && gradlew.bat assembleDebug",
+    "build:apk": "cd android && gradlew.bat assembleDebug",
     "test:e2e": "node tests/e2e.mjs",
     "test:load": "node --no-warnings tests/load.mjs"
   },
