@@ -1,8 +1,19 @@
-Anh minh hoa mon (dung trong du lieu mau backend/src/main/resources/db/data.sql).
-Lay tu Unsplash, giay phep Unsplash License: dung mien phi ca cho muc dich thuong mai,
-khong bat buoc ghi nguon (https://unsplash.com/license).
+Anh mon trong thuc don (du lieu mau backend/src/main/resources/db/data.sql).
+Anh da duoc cat vuong 800x800 de hien thi trong app. Moi anh giu nguyen giay phep goc;
+anh CC BY / CC BY-SA can ghi ten tac gia nhu ben duoi (vd. o trang "Nguon anh" cua bao cao).
 
-pha-che.jpg     https://unsplash.com/photos/person-making-latte-art-nzyzAUsbV0M
-latte.jpg       https://unsplash.com/photos/latte-art-in-brown-cup-in-macro-photography-RFHFV7lVQBY
-hat-ca-phe.jpg  https://unsplash.com/photos/coffee-beans-beside-coffee-powder-on-brown-wooden-board-KixfBEdyp64
-ly-va-hat.jpg   https://unsplash.com/photos/cup-of-coffee-surrounded-by-beans-Y6O6PHJRQms
+latte.jpg | Unsplash License (dung mien phi, khong bat buoc ghi nguon) | https://unsplash.com/photos/latte-art-in-brown-cup-in-macro-photography-RFHFV7lVQBY
+ca-phe-sua-da.jpg | CC BY-SA 4.0 | Tac gia: Capheongbi | https://commons.wikimedia.org/wiki/File:C%C3%A0_Ph%C3%AA_S%E1%BB%AFa_%C4%90%C3%A1_-_%C4%90%E1%BA%B7c_tr%C6%B0ng_c%E1%BB%A7a_Vi%E1%BB%87t_Nam.jpg
+ca-phe-den-da.jpg | CC BY-SA 4.0 | Tac gia: Lê Huỳnh Bộ | https://commons.wikimedia.org/wiki/File:C%C3%A0_Ph%C3%AA_%C4%90en_Pha_M%C3%A1y.jpg
+bac-xiu.jpg | CC BY-SA 4.0 | Tac gia: Klientos | https://commons.wikimedia.org/wiki/File:Iced_B%E1%BA%A1c_X%E1%BB%89u_served_in_tall_glass_on_the_table_in_tha_cafe,_Danang_city,_2023.jpg
+cappuccino.jpg | CC BY-SA 4.0 | Tac gia: Ioacc1234red | https://commons.wikimedia.org/wiki/File:Cappuccino-cup_20230110_104449.jpg
+tra-dao-cam-sa.jpg | CC BY-SA 4.0 | Tac gia: Baoothersks | https://commons.wikimedia.org/wiki/File:Peach_iced_tea_with_orange_slices.jpg
+tra-sua-tran-chau.jpg | CC0 | Tac gia: Battlesnake1 | https://commons.wikimedia.org/wiki/File:Pearl_Milk_Tea_in_Chun_Shui_Tang.jpg
+tra-vai.jpg | CC0 | Tac gia: Andy Li | https://commons.wikimedia.org/wiki/File:Iced_lychee_tea_and_Es_teh_manis_-_Bali_2025-09-25.jpg
+cookie-da-xay.jpg | CC BY 4.0 | Tac gia: TheSpoonShadow | https://commons.wikimedia.org/wiki/File:Cookies_and_Cream_Shake.jpg
+matcha-da-xay.jpg | CC0 | Tac gia: Andy Li | https://commons.wikimedia.org/wiki/File:Ceremonial_Grade_Matcha_Frappe_(no_coffee)_and_Pumpkin_Spice_Frappe_(blended_with_espresso)_-_Brooklands_Cafe_2026-09-23.jpg
+tiramisu.jpg | CC BY 2.0 | Tac gia: Javier Lastras | https://commons.wikimedia.org/wiki/File:Dessert_Tiramisu.jpg
+croissant.jpg | CC0 | Tac gia: Herry Wibisono (herryway) | https://commons.wikimedia.org/wiki/File:Croissants_au_beurre_(18953292873).jpg
+
+Nguon: Wikimedia Commons (https://commons.wikimedia.org). Giay phep: CC0 = khong can ghi nguon;
+CC BY = ghi ten tac gia + giay phep; CC BY-SA = ghi ten tac gia + giay phep, anh sua lai dung cung giay phep.

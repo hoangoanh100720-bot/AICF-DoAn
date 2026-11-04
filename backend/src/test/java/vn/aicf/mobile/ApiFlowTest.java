@@ -2,6 +2,7 @@ package vn.aicf.mobile;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.firebase.auth.FirebaseToken;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -9,13 +10,17 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import vn.aicf.mobile.service.firebase.FirebaseService;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -27,6 +32,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * KIỂM THỬ TÍCH HỢP REST API của app bán hàng (chủ quán / quản lý / nhân viên) trên CSDL SQLite thật (file tạm, xóa sau khi chạy):
  * khởi động cả ứng dụng Spring, gọi API qua MockMvc (giả lập HTTP, không mở cổng mạng).
+ * Firebase được GIẢ LẬP (@MockitoBean FirebaseService): test không gọi mạng tới Google, tự quy định
+ * "ID token X thuộc uid / email nào" để kiểm tra luồng đăng ký / đăng nhập Firebase.
  * Chạy:  mvnw test
  */
 @SpringBootTest
@@ -37,6 +44,10 @@ class ApiFlowTest {
 
     @Autowired
     MockMvc mvc;
+
+    /** Firebase giả: mặc định isEnabled() = false (như máy chưa cấu hình), verifyIdToken do từng test quy định. */
+    @MockitoBean
+    FirebaseService firebase;
     @Autowired
     ObjectMapper json;
 
@@ -236,14 +247,72 @@ class ApiFlowTest {
         assertThat(vn.aicf.mobile.service.SettingsService.openNow("Liên hệ", noon)).isNull();
     }
 
+    /** Giả lập: Firebase xác nhận ID token này thuộc tài khoản Firebase (uid, email). */
+    private void firebaseToken(String idToken, String uid, String email) {
+        FirebaseToken t = mock(FirebaseToken.class);
+        when(t.getUid()).thenReturn(uid);
+        when(t.getEmail()).thenReturn(email);
+        when(firebase.verifyIdToken(idToken)).thenReturn(t);
+    }
+
     @Test
-    void swaggerListsAll47Apis() throws Exception {
+    void registerAndLoginWithFirebase() throws Exception {
+        // 1. ĐĂNG KÝ: tạo tài khoản Nhân viên, tên đăng nhập sinh từ email, trả luôn JWT
+        firebaseToken("tok-an", "uid-an", "An.Nguyen@Gmail.com");
+        JsonNode reg = read(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"idToken\":\"tok-an\",\"fullName\":\"Nguyễn Văn An\",\"phone\":\"0901234567\"}"), 201);
+        assertThat(reg.path("token").asText()).isNotBlank();
+        assertThat(reg.path("user").path("role").asText()).isEqualTo("STAFF");
+        assertThat(reg.path("user").path("username").asText()).isEqualTo("an.nguyen");
+        assertThat(reg.path("user").path("email").asText()).isEqualTo("an.nguyen@gmail.com");
+        long anId = reg.path("user").path("id").asLong();
+        // Token vừa nhận dùng được ngay (vào app luôn sau khi đăng ký)
+        assertThat(read(auth(get("/api/users/me"), reg.path("token").asText()), 200).path("id").asLong()).isEqualTo(anId);
+
+        // 2. ĐĂNG NHẬP bằng Firebase: đúng tài khoản vừa đăng ký
+        JsonNode in = read(post("/api/auth/firebase").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"idToken\":\"tok-an\"}"), 200);
+        assertThat(in.path("user").path("id").asLong()).isEqualTo(anId);
+
+        // Đăng ký lại cùng tài khoản Firebase: không tạo trùng
+        JsonNode again = read(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"idToken\":\"tok-an\",\"fullName\":\"An\"}"), 201);
+        assertThat(again.path("user").path("id").asLong()).isEqualTo(anId);
+
+        // Email chưa đăng ký mà đăng nhập -> 403 (phải đăng ký trước); thiếu họ tên -> 400
+        firebaseToken("tok-la", "uid-la", "nguoila@gmail.com");
+        read(post("/api/auth/firebase").contentType(MediaType.APPLICATION_JSON).content("{\"idToken\":\"tok-la\"}"), 403);
+        read(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"idToken\":\"tok-la\",\"fullName\":\"\"}"), 400);
+
+        // Chủ quán đã tạo sẵn tài khoản có email -> đăng ký Firebase bằng email đó chỉ LIÊN KẾT, giữ nguyên vai trò
+        String owner = login("chu", "chu123");
+        long minhId = read(auth(post("/api/users"), owner).content("""
+                {"username":"minh","password":"minh123","fullName":"Trần Minh","role":"MANAGER","email":"minh@quan.vn"}
+                """), 201).path("id").asLong();
+        firebaseToken("tok-minh", "uid-minh", "minh@quan.vn");
+        JsonNode linked = read(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"idToken\":\"tok-minh\",\"fullName\":\"Minh\"}"), 201);
+        assertThat(linked.path("user").path("id").asLong()).isEqualTo(minhId);
+        assertThat(linked.path("user").path("role").asText()).isEqualTo("MANAGER");
+
+        // Chủ quán nhận thông báo có người tự đăng ký
+        JsonNode inbox = read(auth(get("/api/notifications"), owner), 200);
+        boolean notified = false;
+        for (JsonNode n : inbox) {
+            notified |= n.path("title").asText().equals("Tài khoản mới đăng ký");
+        }
+        assertThat(notified).isTrue();
+    }
+
+    @Test
+    void swaggerListsAll48Apis() throws Exception {
         JsonNode doc = read(get("/v3/api-docs"), 200);
         int ops = 0;
         for (JsonNode path : doc.path("paths")) {
             ops += path.size();
         }
-        assertThat(ops).isEqualTo(47);
+        assertThat(ops).isEqualTo(48);
         assertThat(doc.path("tags").size()).isEqualTo(10);
         JsonNode list = doc.path("paths").path("/api/products").path("get");
         assertThat(list.path("summary").asText()).isEqualTo("Lấy danh sách món");

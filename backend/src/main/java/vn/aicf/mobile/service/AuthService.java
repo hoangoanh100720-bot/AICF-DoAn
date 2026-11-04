@@ -6,20 +6,29 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.aicf.mobile.common.ApiException;
 import vn.aicf.mobile.config.JwtService;
+import vn.aicf.mobile.domain.Role;
 import vn.aicf.mobile.domain.User;
 import vn.aicf.mobile.repository.UserRepository;
 import vn.aicf.mobile.service.firebase.FirebaseService;
 import vn.aicf.mobile.web.dto.AuthDtos.AuthResponse;
 import vn.aicf.mobile.web.dto.AuthDtos.LoginRequest;
+import vn.aicf.mobile.web.dto.AuthDtos.RegisterRequest;
 import vn.aicf.mobile.web.dto.UserDtos.UserResponse;
 
 import java.util.Locale;
 import java.util.Optional;
 
 /**
- * Nghiệp vụ XÁC THỰC: đăng nhập bằng mật khẩu, đăng nhập Google qua Firebase.
- * App chỉ dùng trong quán nên KHÔNG có đăng ký tự do: tài khoản do chủ quán / quản lý tạo (POST /api/users).
- * Cả 2 cách đăng nhập đều kết thúc bằng việc cấp JWT của hệ thống ({@link #issue}), nên các API còn lại
+ * Nghiệp vụ XÁC THỰC, làm việc với GOOGLE FIREBASE AUTHENTICATION:
+ * <ul>
+ *   <li><b>Đăng ký</b> ({@link #register}): app tạo tài khoản email + mật khẩu trên Firebase, gửi ID token lên;
+ *       backend kiểm tra token rồi tạo tài khoản NHÂN VIÊN (STAFF) trong bảng users và báo cho chủ quán / quản lý.</li>
+ *   <li><b>Đăng nhập</b>: bằng email + mật khẩu Firebase hoặc Google ({@link #loginWithFirebase}),
+ *       hoặc bằng tên đăng nhập + mật khẩu của hệ thống ({@link #login}, dùng cho tài khoản mẫu).</li>
+ *   <li><b>Quên mật khẩu</b>: app gọi thẳng Firebase (sendPasswordResetEmail), Firebase gửi email đặt lại
+ *       mật khẩu - backend không cần làm gì.</li>
+ * </ul>
+ * Mọi cách đều kết thúc bằng việc cấp JWT của hệ thống ({@link #issue}), nên các API còn lại
  * không cần quan tâm người dùng đã đăng nhập theo cách nào.
  *
  * <p>Việc CHẬM không dính tới CSDL (kiểm tra mật khẩu BCrypt ~100 ms, gọi mạng tới Firebase) làm NGOÀI
@@ -33,14 +42,16 @@ public class AuthService {
     private final PasswordEncoder encoder;
     private final JwtService jwt;
     private final FirebaseService firebase;
+    private final NotificationService notifications;
     private final TransactionTemplate tx;
 
     public AuthService(UserRepository users, PasswordEncoder encoder, JwtService jwt, FirebaseService firebase,
-                       TransactionTemplate tx) {
+                       NotificationService notifications, TransactionTemplate tx) {
         this.users = users;
         this.encoder = encoder;
         this.jwt = jwt;
         this.firebase = firebase;
+        this.notifications = notifications;
         this.tx = tx;
     }
 
@@ -60,7 +71,65 @@ public class AuthService {
     }
 
     /**
-     * Đăng nhập Google qua Firebase:
+     * ĐĂNG KÝ tài khoản mới bằng Firebase Authentication (email + mật khẩu):
+     * <ol>
+     *   <li>App gọi Firebase createUserWithEmailAndPassword -> Firebase lưu email + mật khẩu (băm phía Google).</li>
+     *   <li>App gửi ID token + họ tên lên đây; backend kiểm tra token với Firebase -> lấy uid, email.</li>
+     *   <li>Email đã có tài khoản trong quán (chủ quán tạo trước) -> chỉ gắn uid Firebase vào tài khoản đó.
+     *       Chưa có -> tạo tài khoản NHÂN VIÊN, tên đăng nhập sinh từ email, báo cho chủ quán / quản lý
+     *       (họ có thể khóa ở màn Nhân viên nếu không phải người của quán).</li>
+     *   <li>Cấp JWT -> đăng ký xong là vào app luôn.</li>
+     * </ol>
+     */
+    public AuthResponse register(RegisterRequest r) {
+        FirebaseToken token = firebase.verifyIdToken(r.idToken());   // gọi mạng tới Firebase, ngoài giao dịch
+        String email = blankToNull(token.getEmail());
+        if (email == null) {
+            throw ApiException.badRequest("Tài khoản Firebase chưa có email");
+        }
+        String normalized = email.toLowerCase(Locale.ROOT);
+        boolean[] created = {false};
+        User saved = tx.execute(s -> {
+            User u = users.findByFirebaseUid(token.getUid())
+                    .or(() -> users.findByEmail(normalized))
+                    .orElse(null);
+            if (u == null) {
+                u = new User();
+                u.setUsername(uniqueUsername(normalized));
+                u.setEmail(normalized);
+                u.setFullName(r.fullName().trim());
+                u.setPhone(blankToNull(r.phone()));
+                u.setRole(Role.STAFF);
+                created[0] = true;
+            } else if (!u.isActive()) {
+                throw ApiException.forbidden("Tài khoản đã bị khóa, vui lòng liên hệ chủ quán");
+            }
+            u.setFirebaseUid(token.getUid());
+            return users.save(u);
+        });
+        if (created[0]) {
+            notifications.notifyManagers(saved.getId(), "Tài khoản mới đăng ký",
+                    saved.getFullName() + " (" + saved.getEmail() + ") vừa tự đăng ký, vai trò Nhân viên. "
+                            + "Không phải người của quán thì khóa ở mục Nhân viên.", null);
+        }
+        return issue(saved);
+    }
+
+    /** Tên đăng nhập sinh từ phần trước @ của email, thêm số nếu đã có người dùng: an.nguyen, an.nguyen2... */
+    private String uniqueUsername(String email) {
+        String base = email.substring(0, email.indexOf('@')).replaceAll("[^a-z0-9._-]", "");
+        if (base.isBlank()) {
+            base = "nhanvien";
+        }
+        String name = base;
+        for (int i = 2; users.existsByUsername(name); i++) {
+            name = base + i;
+        }
+        return name;
+    }
+
+    /**
+     * Đăng nhập qua Firebase (email + mật khẩu, hoặc Google):
      * <ol>
      *   <li>Kiểm tra ID token với Firebase -> lấy uid, email, ảnh.</li>
      *   <li>Tìm tài khoản theo firebase_uid; chưa có thì theo EMAIL mà chủ quán đã nhập khi tạo tài khoản.</li>
@@ -73,9 +142,9 @@ public class AuthService {
         String email = blankToNull(token.getEmail());
         User saved = tx.execute(s -> {
             User u = users.findByFirebaseUid(token.getUid())
-                    .or(() -> email == null ? Optional.empty() : users.findByEmail(email))
+                    .or(() -> email == null ? Optional.empty() : users.findByEmail(email.toLowerCase(Locale.ROOT)))
                     .orElseThrow(() -> ApiException.forbidden(
-                            "Tài khoản Google " + (email == null ? "" : email + " ") + "chưa được chủ quán cấp quyền vào app"));
+                            "Email " + (email == null ? "" : email + " ") + "chưa có tài khoản trong quán, hãy bấm Đăng ký"));
             if (!u.isActive()) {
                 throw ApiException.forbidden("Tài khoản đã bị khóa, vui lòng liên hệ chủ quán");
             }

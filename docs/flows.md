@@ -43,7 +43,7 @@ flowchart TB
     subgraph SV["🖥️ MÁY CHỦ SPRING BOOT :8090 (backend)"]
         direction LR
         WEB["Phục vụ giao diện PWA<br/>+ Swagger UI"]
-        API["REST API /api/** (47 API)<br/>Controller → Service → Repository"]
+        API["REST API /api/** (48 API)<br/>Controller → Service → Repository"]
         DB[("SQLite<br/>aicf-ban-hang.db")]
         API --> DB
     end

@@ -80,12 +80,12 @@ public class FirebaseService {
      */
     public FirebaseToken verifyIdToken(String idToken) {
         if (!isEnabled()) {
-            throw ApiException.unavailable("Máy chủ chưa cấu hình Firebase nên chưa đăng nhập Google được");
+            throw ApiException.unavailable("Máy chủ chưa cấu hình Firebase nên chưa đăng nhập / đăng ký bằng email được");
         }
         try {
             return FirebaseAuth.getInstance(app).verifyIdToken(idToken);
         } catch (FirebaseAuthException e) {
-            throw ApiException.unauthorized("Phiên đăng nhập Google không hợp lệ hoặc đã hết hạn");
+            throw ApiException.unauthorized("Phiên đăng nhập Firebase không hợp lệ hoặc đã hết hạn, vui lòng thử lại");
         }
     }
 

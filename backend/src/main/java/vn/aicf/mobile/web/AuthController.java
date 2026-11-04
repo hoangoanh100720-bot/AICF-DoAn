@@ -9,6 +9,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import vn.aicf.mobile.service.AuthService;
+import vn.aicf.mobile.web.dto.AuthDtos.RegisterRequest;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.http.HttpStatus;
 import vn.aicf.mobile.web.dto.AuthDtos.AuthResponse;
 import vn.aicf.mobile.web.dto.AuthDtos.FirebaseLoginRequest;
 import vn.aicf.mobile.web.dto.AuthDtos.LoginRequest;
@@ -16,10 +19,11 @@ import vn.aicf.mobile.web.dto.AuthDtos.LoginRequest;
 /**
  * API XÁC THỰC (không cần đăng nhập).
  * <pre>
- *   POST /api/auth/login      đăng nhập tên + mật khẩu       -> 200 + token | 401 | 403 (bị khóa)
- *   POST /api/auth/firebase   đăng nhập Google (Firebase)    -> 200 + token | 401 | 403 (chưa được cấp) | 503
+ *   POST /api/auth/register   đăng ký bằng Firebase (email + mật khẩu)  -> 201 + token | 401 | 403 (bị khóa) | 503
+ *   POST /api/auth/firebase   đăng nhập Firebase (email hoặc Google)    -> 200 + token | 401 | 403 (chưa đăng ký) | 503
+ *   POST /api/auth/login      đăng nhập tên + mật khẩu của hệ thống     -> 200 + token | 401 | 403 (bị khóa)
  * </pre>
- * Không có API đăng ký: app dành cho người trong quán, tài khoản do chủ quán / quản lý tạo ở POST /api/users.
+ * Quên mật khẩu không cần API: app gọi thẳng Firebase sendPasswordResetEmail, Firebase gửi email đặt lại mật khẩu.
  * Controller chỉ nhận request, kiểm tra dữ liệu (@Valid) rồi giao cho Service - không chứa nghiệp vụ.
  *
  * <p>Các chú thích dành cho SWAGGER (chỉ ảnh hưởng trang tài liệu /swagger-ui.html, không đổi cách API chạy):
@@ -30,7 +34,7 @@ import vn.aicf.mobile.web.dto.AuthDtos.LoginRequest;
  * </ul>
  * Mọi controller khác dùng cùng cách này (xem giải thích đầy đủ ở config/OpenApiConfig.java).
  */
-@Tag(name = "01. Xác thực", description = "Đăng nhập lấy JWT. Tài khoản do chủ quán / quản lý cấp, không có đăng ký tự do.")
+@Tag(name = "01. Xác thực", description = "Đăng ký / đăng nhập bằng Google Firebase Authentication hoặc tên đăng nhập + mật khẩu, nhận JWT")
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
@@ -52,10 +56,19 @@ public class AuthController {
         return auth.login(request);
     }
 
+    @PostMapping("/register")
+    @SecurityRequirements
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Đăng ký: gửi Firebase ID token (sau khi tạo tài khoản email + mật khẩu trên Firebase) + họ tên",
+            description = "Tạo tài khoản Nhân viên (STAFF) và trả JWT. Email đã có tài khoản thì chỉ liên kết với Firebase.")
+    public AuthResponse register(@Valid @RequestBody RegisterRequest request) {
+        return auth.register(request);
+    }
+
     @PostMapping("/firebase")
     @SecurityRequirements
-    @Operation(summary = "Đăng nhập Google: gửi Firebase ID token, nhận JWT của hệ thống",
-            description = "Chỉ vào được nếu email Google trùng email của một tài khoản chủ quán đã tạo (ngược lại 403).")
+    @Operation(summary = "Đăng nhập Firebase (email + mật khẩu hoặc Google): gửi ID token, nhận JWT của hệ thống",
+            description = "Email chưa có tài khoản trong quán -> 403 (hãy đăng ký trước).")
     public AuthResponse firebase(@Valid @RequestBody FirebaseLoginRequest request) {
         return auth.loginWithFirebase(request.idToken());
     }

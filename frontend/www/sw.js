@@ -6,7 +6,7 @@
    Đổi nội dung file trong danh sách cache -> tăng CACHE_VERSION để người dùng nhận bản mới.
    ============================================================================= */
 
-const CACHE_VERSION = 'aicf-ban-hang-v2';
+const CACHE_VERSION = 'aicf-ban-hang-v3';
 
 /** Các file "vỏ app" tải sẵn ngay khi cài service worker. */
 const APP_SHELL = [
@@ -47,6 +47,7 @@ const APP_SHELL = [
   './js/pages/notifications.js',
   './js/pages/payment.js',
   './js/pages/picker.js',
+  './js/pages/register.js',
   './js/pages/settings.js',
   './js/pages/staff.js',
   './js/pages/tables.js',

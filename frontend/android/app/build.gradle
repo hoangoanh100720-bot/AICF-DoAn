@@ -10,11 +10,16 @@ android {
         versionCode 1
         versionName "1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        // Kiểm thử giao diện: xóa dữ liệu app trước MỖI bài (luôn bắt đầu ở màn đăng nhập), xem LoginScreenTest
+        testInstrumentationRunnerArguments clearPackageData: "true"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
+    }
+    testOptions {
+        execution "ANDROIDX_TEST_ORCHESTRATOR"
     }
     buildTypes {
         release {
@@ -39,6 +44,9 @@ dependencies {
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-web:$androidxEspressoCoreVersion"   // kiểm thử trang web trong WebView
+    androidTestImplementation "androidx.test:runner:1.7.0"
+    androidTestUtil "androidx.test:orchestrator:1.6.1"
     implementation project(':capacitor-cordova-android-plugins')
 }
 

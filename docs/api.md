@@ -4,9 +4,9 @@ App bán hàng **nội bộ** của quán: chủ quán (`OWNER`), quản lý (`M
 
 - Backend: **Spring Boot 3 (Java 21)**, địa chỉ gốc `http://localhost:8090`.
 - Tài liệu tương tác (Swagger UI): `/swagger-ui.html` · đặc tả OpenAPI 3: `/v3/api-docs` (nhập được vào Postman).
-- **47 API, 31 đường dẫn, 10 nhóm** (đúng như các nhóm 01–10 trên trang Swagger).
+- **48 API, 32 đường dẫn, 10 nhóm** (đúng như các nhóm 01–10 trên trang Swagger).
 - Dữ liệu vào/ra: JSON (UTF-8). Ngày giờ dạng ISO `2026-10-25T09:30:00`. Tiền: số nguyên, đơn vị đồng.
-- Xác thực: header `Authorization: Bearer <token>` (token lấy từ `/api/auth/login` hoặc `/api/auth/firebase`, hạn 72 giờ).
+- Xác thực: header `Authorization: Bearer <token>` (token lấy từ `/api/auth/register`, `/api/auth/firebase` hoặc `/api/auth/login`, hạn 72 giờ).
 - Ký hiệu quyền: 🌐 mọi người · 🔑 đã đăng nhập (mọi vai trò) · 👔 `OWNER` hoặc `MANAGER` · 👑 chỉ `OWNER`.
 
 Tài khoản mẫu: `chu / chu123` (chủ quán) · `quanly / quanly123` (quản lý) · `nhanvien / nhanvien123` (nhân viên).
@@ -37,14 +37,22 @@ Lỗi luôn cùng 1 dạng:
 | 409 | xung đột: trùng tên, bàn đang có bill, sai luồng trạng thái, hủy bill đã thu tiền, xóa dữ liệu đang được dùng |
 | 503 | tính năng cần Firebase nhưng máy chủ chưa cấu hình |
 
-## 01. Xác thực (2 API)
+## 01. Xác thực (3 API) – Google Firebase Authentication
 
 | | API | Mô tả |
 |---|---|---|
-| 🌐 | `POST /api/auth/login` | `{username, password}` → `{token, expiresAt, user}` |
-| 🌐 | `POST /api/auth/firebase` | `{idToken}` (Firebase ID token sau khi đăng nhập Google) → `{token, expiresAt, user}`. Chỉ vào được nếu email Google trùng email của 1 tài khoản đã được cấp, ngược lại 403 |
+| 🌐 | `POST /api/auth/register` | **Đăng ký**: `{idToken, fullName, phone?}` (ID token Firebase ngay sau `createUserWithEmailAndPassword`) → 201 `{token, expiresAt, user}`. Tạo tài khoản Nhân viên, báo cho chủ quán / quản lý. Email đã có tài khoản → chỉ liên kết |
+| 🌐 | `POST /api/auth/firebase` | **Đăng nhập Firebase** (email + mật khẩu hoặc Google): `{idToken}` → `{token, expiresAt, user}`. Email chưa đăng ký → 403 |
+| 🌐 | `POST /api/auth/login` | Đăng nhập bằng tên đăng nhập + mật khẩu của hệ thống (tài khoản mẫu): `{username, password}` → `{token, expiresAt, user}` |
 
-Không có API đăng ký: tài khoản do chủ quán / quản lý tạo (`POST /api/users`).
+**Quên mật khẩu** không cần API: app gọi thẳng Firebase `sendPasswordResetEmail(email)`, Firebase gửi email có liên kết đặt mật khẩu mới.
+
+```
+Đăng ký:   app ──createUserWithEmailAndPassword──► Firebase ──ID token──► app ──POST /api/auth/register──► backend
+                                                                                  (verifyIdToken bằng Firebase Admin SDK)
+Đăng nhập: app ──signInWithEmailAndPassword─────► Firebase ──ID token──► app ──POST /api/auth/firebase──► backend ──JWT──► app
+Quên MK:   app ──sendPasswordResetEmail─────────► Firebase ──email đặt lại mật khẩu──► hộp thư người dùng
+```
 
 ```bash
 curl -X POST http://localhost:8090/api/auth/login -H "Content-Type: application/json" \

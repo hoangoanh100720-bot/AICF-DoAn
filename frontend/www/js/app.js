@@ -47,6 +47,7 @@ const VIEWS = [
 
 const routes = [
   { path: '/login', load: () => import('./pages/login.js'), guestOnly: true, bare: true },
+  { path: '/register', load: () => import('./pages/register.js'), guestOnly: true, bare: true },   // đăng ký bằng Firebase
   ...VIEWS.map((v) => ({ path: v.path, load: v.load, auth: true, roles: v.roles, view: v.id })),
 ];
 

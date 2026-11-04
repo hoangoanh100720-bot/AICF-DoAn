@@ -8,7 +8,7 @@ Phát triển lại từ dự án **AICF** (bản 2.0, lấy từ GitHub `NhatT4
 - **Frontend** (`frontend/`): HTML/CSS/JavaScript thuần (ES Modules, không cần build), chạy được:
   - **PWA**: mở trên trình duyệt điện thoại → "Thêm vào màn hình chính", chạy toàn màn hình.
   - **App Android** đóng gói bằng **Capacitor** (`frontend/android`), lưu dữ liệu cục bộ bằng **SQLite**.
-- **Backend** (`backend/`): **REST API Spring Boot 3 (Java 21)** dùng chung cho mọi thiết bị trong quán – **47 API, 10 nhóm**, CSDL **SQLite**, xác thực **JWT**, **Firebase** (đăng nhập Google + thông báo đẩy FCM), **Trợ lý AI** dùng lại từ AICF (Gemini / Claude, có chế độ cơ bản khi không có khóa API).
+- **Backend** (`backend/`): **REST API Spring Boot 3 (Java 21)** dùng chung cho mọi thiết bị trong quán – **48 API, 10 nhóm**, CSDL **SQLite**, xác thực **JWT**, **Google Firebase** (đăng ký / đăng nhập / quên mật khẩu bằng email, đăng nhập Google, thông báo đẩy FCM), **Trợ lý AI** dùng lại từ AICF (Gemini / Claude, có chế độ cơ bản khi không có khóa API).
 
 ```
 AICF-DoAn/
@@ -36,7 +36,7 @@ AICF-DoAn/
 │   │   └── js/
 │   │       ├── core/            HTTP client, router, store, DOM, định dạng
 │   │       ├── data/            repository REST, SQLite cục bộ, phiên đăng nhập, phiếu gọi món nháp
-│   │       ├── firebase/        cấu hình, đăng nhập Google, thông báo đẩy
+│   │       ├── firebase/        cấu hình, đăng ký / đăng nhập / quên mật khẩu (Firebase Auth), thông báo đẩy
 │   │       ├── ui/              component dùng chung (sheet, form tự sinh…), trang CRUD tổng quát
 │   │       └── pages/           từng màn hình + hộp thoại bill / chọn món / thanh toán
 │   ├── android/                 dự án Android (Capacitor) – MỞ THƯ MỤC NÀY bằng Android Studio
@@ -49,7 +49,7 @@ AICF-DoAn/
     ├── Huong-dan-REST-API-Spring.docx  hướng dẫn đọc / viết REST API bằng Spring Boot
     ├── flows.md                 sơ đồ luồng hoạt động các chức năng (Mermaid)
     ├── database.md              mô tả cơ sở dữ liệu (ERD, từng bảng)
-    └── api.md                   danh sách 47 REST API + ví dụ
+    └── api.md                   danh sách 48 REST API + ví dụ
 ```
 
 ---
@@ -124,22 +124,27 @@ Tài khoản ban đầu (tạo tự động lần đầu chạy; màn đăng nh�
 
 ---
 
-## 3. Firebase (tùy chọn – app vẫn chạy đầy đủ khi chưa cấu hình)
+## 3. Google Firebase
 
-| Tính năng Firebase | Dùng ở đâu |
-|---|---|
-| **Authentication (Google)** | Nút *Đăng nhập bằng Google* (PWA). App lấy ID token → `POST /api/auth/firebase` → backend kiểm tra bằng Firebase Admin SDK → cấp JWT riêng. **Chỉ email đã được chủ quán nhập vào tài khoản** mới vào được |
-| **Cloud Messaging (FCM)** | Đơn mới / gọi thêm → cả quán nhận (quầy pha chế); pha xong → người mở bill nhận "mang ra"; đơn hủy → chủ quán, quản lý nhận. Backend gửi bằng Admin SDK (`PushSender`), app nhận qua service worker (PWA) hoặc plugin Push (Android) |
+Dự án Firebase: **`aicf-coffee-mobile`** (đã kết nối sẵn: cấu hình web trong `frontend/www/js/firebase/firebase-config.js`, app Android `frontend/android/app/google-services.json`, backend `backend/data/firebase-service-account.json`).
 
-Các bước:
-1. Tạo dự án tại <https://console.firebase.google.com>.
-2. **Backend:** *Project settings → Service accounts → Generate new private key* → lưu thành `backend/data/firebase-service-account.json` → khởi động lại backend (log báo `Firebase: đã kết nối dự án …`).
-3. **App web:** *Project settings → General → Add app (Web)* → chép cấu hình vào `frontend/www/js/firebase/firebase-config.js`.
-   *Authentication → Sign-in method* → bật **Google**. *Cloud Messaging → Web Push certificates* → tạo khóa → dán vào `VAPID_KEY`.
-4. **App Android:** *Add app (Android)*, package `vn.aicf.mobile` → tải `google-services.json` vào `frontend/android/app/` → đặt `NATIVE_PUSH_ENABLED = true` → build lại trong Android Studio. (Dự án đã có sẵn file này.)
-5. Trong app: *Thêm / Tôi → Bật thông báo đẩy*.
+| Chức năng (yêu cầu đề) | Màn hình | Firebase | Code |
+|---|---|---|---|
+| **1. Đăng ký tài khoản** | Đăng nhập → *Đăng ký*: họ tên, email, SĐT, mật khẩu, nhập lại | `createUserWithEmailAndPassword` → ID token → `POST /api/auth/register` (backend kiểm tra token bằng Firebase Admin SDK, tạo tài khoản Nhân viên) | `js/pages/register.js`, `js/firebase/firebase.js`, `AuthService.register` |
+| **2. Đăng nhập** | Ô *Email hoặc tên đăng nhập* + mật khẩu (có "@" → Firebase) | `signInWithEmailAndPassword` → ID token → `POST /api/auth/firebase` → JWT | `js/pages/login.js`, `AuthService.loginWithFirebase` |
+| **3. Quên mật khẩu gửi email** | Đăng nhập → *Quên mật khẩu?* → nhập email | `sendPasswordResetEmail`: Firebase gửi email (tiếng Việt) có liên kết đặt mật khẩu mới | `forgotSheet()` trong `js/pages/login.js` |
+| Đăng nhập Google | Nút *Đăng nhập bằng Google* (chỉ trên trình duyệt – WebView Android chặn cửa sổ Google) | `signInWithPopup` | `googleSignIn()` |
+| Thông báo đẩy (FCM) | Đơn mới / pha xong / đơn hủy | Backend gửi bằng Admin SDK (`PushSender`), app nhận qua service worker (PWA) hoặc plugin Push (Android) | `js/firebase/push.js` |
 
-> File service account là **bí mật** (đã có trong `.gitignore`). Cấu hình web trong `firebase-config.js` là khóa công khai phía client, đưa vào app được.
+> **Bắt buộc bật 1 lần:** Firebase Console → dự án *aicf-coffee-mobile* → **Authentication → Sign-in method → Email/Password → Enable → Save**. Chưa bật thì đăng ký / đăng nhập email báo "Dự án Firebase chưa bật đăng nhập Email/Mật khẩu".
+>
+> Email đặt lại mật khẩu đôi khi vào mục **Spam / Quảng cáo**. Tài khoản mẫu `chu`, `quanly`, `nhanvien` không có email nên vẫn đăng nhập bằng tên đăng nhập.
+
+Tài khoản tự đăng ký có vai trò **Nhân viên**; chủ quán / quản lý nhận thông báo "Tài khoản mới đăng ký" và khóa được ở mục *Nhân viên* nếu không phải người của quán. Nếu email đã được chủ quán gán sẵn cho 1 tài khoản (vd. quản lý), đăng ký bằng email đó chỉ liên kết với Firebase và giữ nguyên vai trò.
+
+Dùng dự án Firebase khác: tạo dự án tại <https://console.firebase.google.com>, bật Email/Password (+ Google), chép cấu hình web vào `firebase-config.js`, tải `google-services.json` (package `vn.aicf.mobile`) vào `frontend/android/app/`, tải service account vào `backend/data/firebase-service-account.json`.
+
+> File service account là **bí mật** (đã có trong `.gitignore`). Cấu hình web và `google-services.json` là khóa công khai phía client, đưa vào app được.
 
 ---
 
@@ -187,7 +192,8 @@ Controller (web)  →  Service  →  Repository  →  Entity  ⇄  SQLite
 
 | Lệnh | Kiểm tra |
 |---|---|
-| `cd backend && run.cmd test` | 9 bài kiểm thử tích hợp (JUnit + MockMvc trên SQLite thật): phân quyền 3 vai trò, vòng bán hàng tại bàn đầy đủ (mở bill, gọi thêm, bớt món, pha chế, thu tiền + tiền thối), mang đi trả trước, luật hủy đơn, quản lý tài khoản, CRUD, Trợ lý AI, giờ mở cửa, **Swagger đủ 47 API / 10 nhóm** |
+| `cd backend && run.cmd test` | 10 bài kiểm thử tích hợp (JUnit + MockMvc trên SQLite thật): **đăng ký / đăng nhập Firebase** (Firebase giả lập), phân quyền 3 vai trò, vòng bán hàng tại bàn đầy đủ (mở bill, gọi thêm, bớt món, pha chế, thu tiền + tiền thối), mang đi trả trước, luật hủy đơn, quản lý tài khoản, CRUD, Trợ lý AI, giờ mở cửa, **Swagger đủ 48 API / 10 nhóm** |
+| Android Studio: chuột phải `frontend/android/app/src/androidTest/.../LoginScreenTest.java` → **Run** (hoặc `cd frontend/android` → `gradlew :app:connectedDebugAndroidTest`) | 6 bài kiểm thử giao diện Espresso trên máy ảo: màn hình chính là màn đăng nhập, đăng nhập, báo lỗi khi bỏ trống, mở Quên mật khẩu, mở Đăng ký, kiểm tra nhập lại mật khẩu. Bài đăng nhập cần backend đang chạy |
 | `cd frontend && node tests/e2e.mjs http://localhost:8090` | 48 bước kiểm thử giao diện trên Chrome ẩn (cỡ màn hình điện thoại), chụp ảnh từng màn vào `tests/ket-qua/` – dùng làm hình minh họa báo cáo |
 
 ---

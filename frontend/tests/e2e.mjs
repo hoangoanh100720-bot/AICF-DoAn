@@ -11,9 +11,9 @@
 // Chạy (backend đang chạy với dữ liệu mẫu):
 //   node tests/e2e.mjs [http://localhost:8090] [thu-muc-anh]
 // =============================================================================
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 const BASE = process.argv[2] || 'http://localhost:8090';
 const OUT = process.argv[3] || 'tests/ket-qua';
@@ -23,10 +23,10 @@ mkdirSync(OUT, { recursive: true });
 
 // ---------- Mở Chrome ẩn + kết nối DevTools ----------
 const port = 9400 + Math.floor(Math.random() * 50);
-const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${join(OUT, 'profile')}`,
+const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${resolve(OUT, 'profile')}`,
   '--window-size=412,915', 'about:blank'], { stdio: 'ignore' });
-process.on('exit', () => chrome.kill());
-await sleep(2500);
+process.on('exit', () => { if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(chrome.pid), '/T', '/F']); else chrome.kill(); });
+await sleep(5000);
 const page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page');
 const ws = new WebSocket(page.webSocketDebuggerUrl);
 await new Promise((r) => ws.addEventListener('open', r));
@@ -76,7 +76,9 @@ const uiLogin = async (user, pass) => {
   await fill('input[name=username]', user);
   await fill('input[name=password]', pass);
   await ev(`document.querySelector('.st-login form button[type=submit]').click(); true`);
-  await sleep(2000);
+  // chờ tới khi rời màn đăng nhập (máy chậm có thể mất vài giây), tối đa 20 giây
+  for (let i = 0; i < 40 && (await ev('location.hash')) === '#/login'; i++) await sleep(500);
+  await sleep(800);
 };
 /** Đăng xuất: Thêm / Tôi -> Đăng xuất -> xác nhận. */
 const uiLogout = async () => {
@@ -99,7 +101,7 @@ const TABLE = tables.find((t) => !openNow.some((o) => o.tableId === t.id)).name;
 // =============================== KỊCH BẢN ===============================
 // --- Đăng nhập ---
 await cdp('Page.navigate', { url: BASE + '/' });
-await sleep(2500);
+await sleep(5000);
 ok('Mở app chưa đăng nhập -> màn Đăng nhập', (await ev('location.hash')) === '#/login');
 ok('Màn đăng nhập không có thanh điều hướng, có tài khoản mẫu', await ev(`document.getElementById('tabbar').hidden && !!document.querySelector('.st-demo .st-chip')`));
 await shot('dang-nhap');
@@ -219,7 +221,7 @@ await shot('don-hang');
 await go('/chat', 2000);
 await fill('.as-input', 'Còn bàn trống không?');
 await click('.as-send');
-await sleep(2500);
+await sleep(5000);
 ok('Trợ lý trả lời về bàn trống', (await ev(`[...document.querySelectorAll('.as-msg.bot')].pop().textContent`)).includes('bàn trống'));
 await shot('tro-ly-ai');
 

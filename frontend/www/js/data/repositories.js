@@ -51,6 +51,7 @@ export const productRepo = {
 export const authRepo = {
   login: (username, password) => api.post('/api/auth/login', { username, password }),
   firebase: (idToken) => api.post('/api/auth/firebase', { idToken }),
+  register: (idToken, fullName, phone) => api.post('/api/auth/register', { idToken, fullName, phone }),
 };
 
 export const userRepo = {
