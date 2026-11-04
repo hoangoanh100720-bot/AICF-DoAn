@@ -67,3 +67,31 @@ button.st-card[disabled] { cursor: default; opacity: 1; }
 .st-register { text-align: center; margin: 14px 0 0; color: var(--muted); }
 .st-register .st-link { padding: 2px; }
 .form-error:empty { display: none; }
+
+/* VietQR trên màn Thanh toán */
+.st-qr-box { display: grid; justify-items: center; gap: 4px; text-align: center; }
+.st-qr { width: min(240px, 70vw); aspect-ratio: 1; background: #fff; border-radius: 14px; padding: 6px; border: 1px solid var(--line); }
+.st-qr-bank, .st-qr-info { margin: 4px 0 0; }
+
+/* Kho nguyên liệu */
+.st-forecast { display: grid; gap: 8px; border-left: 4px solid var(--brand); }
+.st-forecast-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); }
+.st-forecast-row .note { margin: 2px 0 0; }
+.st-suggest { font-weight: 800; color: var(--brand-strong); white-space: nowrap; }
+.st-meter.warn i { background: linear-gradient(to right, #d9862f, #e9b04a); }
+.st-meter.bad i { background: var(--bad); }
+.st-moves { display: grid; gap: 0; }
+.st-move { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.st-move:last-child { border-bottom: 0; }
+.st-move .note { margin: 2px 0 0; }
+.st-move-qty { min-width: 92px; font-weight: 800; }
+.st-move-qty.ok { color: var(--ok); }
+.st-move-qty.bad { color: var(--bad); }
+.st-recipe { display: grid; gap: 8px; margin: 10px 0; }
+.st-recipe-row { display: grid; grid-template-columns: 1fr 88px 44px 40px; gap: 6px; align-items: center; }
+.st-recipe-row input { min-height: 44px; padding: 8px 10px; font: inherit; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); color: var(--text); width: 100%; }
+.st-recipe-row .st-select { width: 100%; }
+.st-recipe-unit { text-align: left; }
+.st-alert.click { cursor: pointer; }
+.st-forecast .st-card-row { flex-wrap: wrap; justify-content: flex-start; column-gap: 8px; }
+.st-forecast .st-card-row strong { display: inline-flex; align-items: center; gap: 6px; }

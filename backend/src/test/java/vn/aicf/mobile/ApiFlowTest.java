@@ -305,15 +305,143 @@ class ApiFlowTest {
         assertThat(notified).isTrue();
     }
 
+    /** Tồn kho hiện tại của 1 nguyên liệu (tìm theo tên). */
+    private JsonNode ingredient(String token, String name) throws Exception {
+        for (JsonNode i : read(auth(get("/api/ingredients"), token), 200)) {
+            if (i.path("name").asText().equals(name)) {
+                return i;
+            }
+        }
+        throw new AssertionError("Không có nguyên liệu " + name);
+    }
+
+    /** Mở bill mang đi N ly món productId, trả id bill. */
+    private long takeaway(String token, long productId, int qty) throws Exception {
+        return read(auth(post("/api/orders"), token).content(
+                "{\"orderType\":\"TAKEAWAY\",\"items\":[{\"productId\":" + productId + ",\"quantity\":" + qty + "}]}"), 201).path("id").asLong();
+    }
+
+    private void moveTo(String token, long orderId, String st) throws Exception {
+        read(auth(patch("/api/orders/" + orderId + "/status"), token).content("{\"status\":\"" + st + "\"}"), 200);
+    }
+
     @Test
-    void swaggerListsAll48Apis() throws Exception {
+    void inventoryDeductsByRecipeWhenReady() throws Exception {
+        String manager = login("quanly", "quanly123");
+        String staff = login("nhanvien", "nhanvien123");
+        // Dữ liệu mẫu: 16 nguyên liệu; 1 ly Cà phê sữa đá (món #1) = 25 g cà phê bột + 30 ml sữa đặc
+        assertThat(read(auth(get("/api/ingredients"), staff), 200).size()).isEqualTo(16);
+        JsonNode recipe = read(auth(get("/api/products/1/recipe"), staff), 200);
+        assertThat(recipe.path("lines").size()).isEqualTo(2);
+        double coffee0 = ingredient(staff, "Cà phê bột").path("stock").asDouble();
+
+        // Gọi 2 ly: chưa pha thì chưa trừ; bấm Xong (READY) -> trừ 2 x 25 g
+        long id = takeaway(staff, 1, 2);
+        assertThat(ingredient(staff, "Cà phê bột").path("stock").asDouble()).isEqualTo(coffee0);
+        moveTo(staff, id, "PREPARING");
+        moveTo(staff, id, "READY");
+        assertThat(ingredient(staff, "Cà phê bột").path("stock").asDouble()).isEqualTo(coffee0 - 50);
+        // Gọi thêm 1 ly -> pha xong lần nữa chỉ trừ món MỚI (không trừ lại 2 ly cũ)
+        read(auth(post("/api/orders/" + id + "/items"), staff).content("{\"items\":[{\"productId\":1,\"quantity\":1}]}"), 200);
+        moveTo(staff, id, "READY");
+        assertThat(ingredient(staff, "Cà phê bột").path("stock").asDouble()).isEqualTo(coffee0 - 75);
+        JsonNode hist = read(auth(get("/api/ingredients/movements"), staff), 200);
+        assertThat(hist.get(0).path("reason").asText()).isEqualTo("SALE");
+        assertThat(hist.get(0).path("orderCode").asText()).startsWith("DH");
+
+        // Nhập hàng / kiểm kho: quản lý được, nhân viên không
+        long coffeeId = ingredient(staff, "Cà phê bột").path("id").asLong();
+        read(auth(post("/api/ingredients/" + coffeeId + "/import"), staff).content("{\"quantity\":100}"), 403);
+        JsonNode imported = read(auth(post("/api/ingredients/" + coffeeId + "/import"), manager).content("{\"quantity\":1000,\"note\":\"Nhập đại lý\"}"), 200);
+        assertThat(imported.path("stock").asDouble()).isEqualTo(coffee0 - 75 + 1000);
+        JsonNode counted = read(auth(post("/api/ingredients/" + coffeeId + "/adjust"), manager).content("{\"actualStock\":2500}"), 200);
+        assertThat(counted.path("stock").asDouble()).isEqualTo(2500);
+        // Sửa nguyên liệu (PUT) không đổi tồn kho; xóa nguyên liệu còn trong công thức -> 409
+        read(auth(put("/api/ingredients/" + coffeeId), manager).content("{\"name\":\"Cà phê bột\",\"unit\":\"g\",\"stock\":1,\"minStock\":800}"), 200);
+        assertThat(ingredient(staff, "Cà phê bột").path("stock").asDouble()).isEqualTo(2500);
+        read(auth(delete("/api/ingredients/" + coffeeId), manager), 409);
+
+        // Xuống dưới ngưỡng -> quản lý nhận thông báo "Nguyên liệu sắp hết"
+        JsonNode milk = ingredient(staff, "Sữa đặc");
+        read(auth(put("/api/ingredients/" + milk.path("id").asLong()), manager).content(
+                "{\"name\":\"Sữa đặc\",\"unit\":\"ml\",\"minStock\":" + (milk.path("stock").asDouble() - 10) + "}"), 200);
+        long id2 = takeaway(staff, 1, 1);
+        moveTo(staff, id2, "READY");
+        assertThat(ingredient(staff, "Sữa đặc").path("low").asBoolean()).isTrue();
+        boolean warned = false;
+        for (JsonNode n : read(auth(get("/api/notifications"), manager), 200)) {
+            warned |= n.path("title").asText().equals("Nguyên liệu sắp hết") && n.path("body").asText().contains("Sữa đặc");
+        }
+        assertThat(warned).isTrue();
+
+        // Gợi ý nhập hàng: Sữa đặc đã dùng trong 7 ngày, đang sắp hết, nên nhập > 0
+        JsonNode milkForecast = null;
+        for (JsonNode fi : read(auth(get("/api/ingredients/forecast"), manager), 200).path("items")) {
+            if (fi.path("name").asText().equals("Sữa đặc")) {
+                milkForecast = fi;
+            }
+        }
+        assertThat(milkForecast).isNotNull();
+        assertThat(milkForecast.path("usedLast7Days").asDouble()).isGreaterThanOrEqualTo(120);
+        assertThat(milkForecast.path("status").asText()).isEqualTo("LOW");
+        assertThat(milkForecast.path("suggestImport").asDouble()).isGreaterThan(0);
+        // Trợ lý AI (chế độ cơ bản) trả lời bằng đúng số liệu kho
+        JsonNode chat = read(auth(post("/api/chat"), staff).content("{\"message\":\"Nguyên liệu nào sắp hết?\"}"), 200);
+        assertThat(chat.path("reply").asText()).contains("Sữa đặc").contains("nên nhập");
+        // "không" (bỏ dấu = "khong") chứa chữ "kho" nhưng KHÔNG phải câu hỏi về kho
+        JsonNode tablesReply = read(auth(post("/api/chat"), staff).content("{\"message\":\"Còn bàn trống không?\"}"), 200);
+        assertThat(tablesReply.path("reply").asText()).contains("bàn").doesNotContain("nhập hàng");
+
+        // Công thức: sửa được, trùng nguyên liệu -> 400, nhân viên không sửa được
+        long sugar = ingredient(staff, "Đường").path("id").asLong();
+        read(auth(put("/api/products/2/recipe"), manager).content(
+                "{\"lines\":[{\"ingredientId\":" + coffeeId + ",\"quantity\":20},{\"ingredientId\":" + coffeeId + ",\"quantity\":5}]}"), 400);
+        read(auth(put("/api/products/2/recipe"), staff).content("{\"lines\":[]}"), 403);
+        JsonNode newRecipe = read(auth(put("/api/products/2/recipe"), manager).content(
+                "{\"lines\":[{\"ingredientId\":" + coffeeId + ",\"quantity\":22},{\"ingredientId\":" + sugar + ",\"quantity\":10}]}"), 200);
+        assertThat(newRecipe.path("lines").size()).isEqualTo(2);
+    }
+
+    @Test
+    void vietQrForBankTransfer() throws Exception {
+        // Mã kiểm tra CRC16-CCITT chuẩn: "123456789" -> 29B1
+        assertThat(vn.aicf.mobile.service.VietQrService.crc16("123456789")).isEqualTo("29B1");
+        String owner = login("chu", "chu123");
+        String staff = login("nhanvien", "nhanvien123");
+        long id = takeaway(staff, 4, 1);   // 1 Latte = 45.000 đ
+        // Chưa cài tài khoản nhận tiền -> 409; quản lý không được cài
+        read(auth(get("/api/orders/" + id + "/vietqr"), staff), 409);
+        read(auth(put("/api/settings/bank"), login("quanly", "quanly123")).content("{\"bankBin\":\"970436\"}"), 403);
+        read(auth(put("/api/settings/bank"), owner).content("{\"bankBin\":\"12\"}"), 400);
+        JsonNode bank = read(auth(put("/api/settings/bank"), owner).content(
+                "{\"bankBin\":\"970436\",\"bankName\":\"Vietcombank\",\"accountNo\":\"0123456789\",\"accountName\":\"nguyen van an\"}"), 200);
+        assertThat(bank.path("configured").asBoolean()).isTrue();
+        assertThat(bank.path("accountName").asText()).isEqualTo("NGUYEN VAN AN");
+
+        JsonNode qr = read(auth(get("/api/orders/" + id + "/vietqr"), staff), 200);
+        String payload = qr.path("payload").asText();
+        assertThat(payload).startsWith("000201010212");                      // mã động
+        assertThat(payload).contains("0010A000000727");                       // NAPAS
+        assertThat(payload).contains("0006970436").contains("01100123456789"); // BIN + số tài khoản
+        assertThat(payload).contains("5303704").contains("540545000").contains("5802VN");
+        assertThat(payload).contains(qr.path("content").asText());
+        String body = payload.substring(0, payload.length() - 4);
+        assertThat(payload.substring(payload.length() - 4)).isEqualTo(vn.aicf.mobile.service.VietQrService.crc16(body));
+        assertThat(qr.path("svg").asText()).startsWith("<svg");
+        // Thu tiền rồi thì không lấy mã nữa
+        read(auth(post("/api/orders/" + id + "/pay"), staff).content("{\"paymentMethod\":\"BANK_TRANSFER\"}"), 200);
+        read(auth(get("/api/orders/" + id + "/vietqr"), staff), 409);
+    }
+
+    @Test
+    void swaggerListsAll62Apis() throws Exception {
         JsonNode doc = read(get("/v3/api-docs"), 200);
         int ops = 0;
         for (JsonNode path : doc.path("paths")) {
             ops += path.size();
         }
-        assertThat(ops).isEqualTo(48);
-        assertThat(doc.path("tags").size()).isEqualTo(10);
+        assertThat(ops).isEqualTo(62);
+        assertThat(doc.path("tags").size()).isEqualTo(11);
         JsonNode list = doc.path("paths").path("/api/products").path("get");
         assertThat(list.path("summary").asText()).isEqualTo("Lấy danh sách món");
         assertThat(list.path("parameters").size()).isEqualTo(3);

@@ -1,5 +1,6 @@
 package vn.aicf.mobile.service.ai;
 
+import vn.aicf.mobile.service.InventoryService;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.stereotype.Component;
 import vn.aicf.mobile.common.ApiException;
@@ -28,6 +29,7 @@ import java.util.Map;
  *   get_open_orders      mọi người            các bill đang mở (bàn nào, món gì, đang ở bước nào)
  *   get_table_status     mọi người            bàn nào trống, bàn nào đang có khách
  *   get_sales_summary    chủ quán, quản lý    doanh thu, số đơn, món bán chạy trong khoảng ngày
+ *   get_inventory        mọi người            tồn kho nguyên liệu, còn đủ mấy ngày, nên nhập bao nhiêu
  * </pre>
  * Thêm công cụ mới = thêm 1 phần tử vào danh sách trong constructor. Các nhà cung cấp AI (Gemini, Claude)
  * và chế độ cơ bản đều dùng chung danh sách này.
@@ -38,7 +40,7 @@ public class AiToolRegistry {
     private final Map<String, AiTool> tools = new LinkedHashMap<>();
 
     public AiToolRegistry(ProductService products, OrderService orders, StatsService stats, SettingsService settings,
-                          TableService tables) {
+                          TableService tables, InventoryService inventory) {
         register(new AiTool("get_menu",
                 "Lấy thực đơn của quán (tên món, danh mục, giá bằng đồng, mô tả, còn bán hay tạm hết). "
                         + "Dùng khi cần biết có món gì, giá bao nhiêu, món nào tạm hết, để tư vấn món cho khách.",
@@ -71,6 +73,25 @@ public class AiToolRegistry {
                     }
                     return stats.summary(from, to, 5);
                 }));
+
+        register(new AiTool("get_inventory",
+                "Lấy tồn kho nguyên liệu và gợi ý nhập hàng: mỗi nguyên liệu có tồn kho, đơn vị, mức tối thiểu, "
+                        + "lượng đã dùng 7 ngày qua, trung bình mỗi ngày, còn đủ dùng mấy ngày (daysLeft), "
+                        + "lượng nên nhập thêm (suggestImport, đủ dùng 7 ngày tới) và trạng thái Hết / Sắp hết / Còn đủ. "
+                        + "Dùng khi hỏi về kho, nguyên liệu sắp hết, nên nhập hàng gì, còn đủ sữa / cà phê không.",
+                "{}", false,
+                (args, user) -> inventory.forecast().items().stream().map(f -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("name", f.name());
+                    m.put("unit", f.unit());
+                    m.put("stock", f.stock());
+                    m.put("minStock", f.minStock());
+                    m.put("usedLast7Days", f.usedLast7Days());
+                    m.put("daysLeft", f.daysLeft());
+                    m.put("suggestImport", f.suggestImport());
+                    m.put("status", f.statusLabel());
+                    return m;
+                }).toList()));
 
         register(new AiTool("get_open_orders",
                 "Lấy các bill đang mở: bàn / mang đi, các món, trạng thái (chờ pha, đang pha, xong chờ mang ra, đã phục vụ), "

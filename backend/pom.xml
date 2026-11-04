@@ -122,6 +122,13 @@
             <version>${springdoc.version}</version>
         </dependency>
 
+        <!-- ===== ZXing: tạo (và đọc) mã QR - vẽ mã VietQR thanh toán chuyển khoản ===== -->
+        <dependency>
+            <groupId>com.google.zxing</groupId>
+            <artifactId>core</artifactId>
+            <version>3.5.3</version>
+        </dependency>
+
         <!-- ===== Lombok: tự sinh getter/setter/constructor, code gọn hơn ===== -->
         <dependency>
             <groupId>org.projectlombok</groupId>

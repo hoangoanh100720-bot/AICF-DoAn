@@ -12,8 +12,9 @@
 //   node tests/e2e.mjs [http://localhost:8090] [thu-muc-anh]
 // =============================================================================
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const BASE = process.argv[2] || 'http://localhost:8090';
 const OUT = process.argv[3] || 'tests/ket-qua';
@@ -23,7 +24,7 @@ mkdirSync(OUT, { recursive: true });
 
 // ---------- Mở Chrome ẩn + kết nối DevTools ----------
 const port = 9400 + Math.floor(Math.random() * 50);
-const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${resolve(OUT, 'profile')}`,
+const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), 'aicf-chrome-'))}`,
   '--window-size=412,915', 'about:blank'], { stdio: 'ignore' });
 process.on('exit', () => { if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(chrome.pid), '/T', '/F']); else chrome.kill(); });
 await sleep(5000);

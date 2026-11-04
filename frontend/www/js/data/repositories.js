@@ -3,7 +3,7 @@
  * Màn hình gọi productRepo.list() thay vì tự viết fetch('/api/products') -> đổi API chỉ sửa 1 chỗ.
  *
  * createCrudRepository() là hàm TÁI SỬ DỤNG (tương ứng CrudController ở backend):
- * mọi tài nguyên CRUD chuẩn (danh mục, món, bàn) dùng chung 5 hàm list / get / create / update / remove.
+ * mọi tài nguyên CRUD chuẩn (danh mục, món, bàn, nguyên liệu) dùng chung 5 hàm list / get / create / update / remove.
  */
 import { PLATFORM } from '../config.js';
 import { api } from './api.js';
@@ -72,6 +72,7 @@ export const orderRepo = {
   removeItem: (id, itemId) => api.delete(`/api/orders/${id}/items/${itemId}`),
   setStatus: (id, status, cancelReason) => api.patch(`/api/orders/${id}/status`, { status, cancelReason }),
   pay: (id, paymentMethod, amountReceived) => api.post(`/api/orders/${id}/pay`, { paymentMethod, amountReceived }),
+  vietQr: (id) => api.get(`/api/orders/${id}/vietqr`),                  // mã VietQR đúng số tiền của bill
 };
 
 export const chatRepo = {
@@ -100,4 +101,21 @@ export const settingsRepo = {
   updateShop: (data) => api.put('/api/settings/shop', data),
   ai: () => api.get('/api/settings/ai'),
   updateAi: (data) => api.put('/api/settings/ai', data),
+  bank: () => api.get('/api/settings/bank'),                 // tài khoản nhận tiền (VietQR)
+  updateBank: (data) => api.put('/api/settings/bank', data),
+};
+
+/** Kho nguyên liệu: 5 hàm CRUD dùng chung + nhập hàng, kiểm kho, lịch sử, gợi ý nhập. */
+export const ingredientRepo = {
+  ...createCrudRepository('ingredients'),
+  importStock: (id, quantity, note) => api.post(`/api/ingredients/${id}/import`, { quantity, note }),
+  adjust: (id, actualStock, note) => api.post(`/api/ingredients/${id}/adjust`, { actualStock, note }),
+  movements: (ingredientId, limit = 100) => api.get('/api/ingredients/movements', { ingredientId, limit }),
+  forecast: () => api.get('/api/ingredients/forecast'),
+};
+
+/** Công thức món: 1 phần dùng bao nhiêu nguyên liệu (kho tự trừ khi quầy bấm Xong). */
+export const recipeRepo = {
+  get: (productId) => api.get(`/api/products/${productId}/recipe`),
+  set: (productId, lines) => api.put(`/api/products/${productId}/recipe`, { lines }),
 };

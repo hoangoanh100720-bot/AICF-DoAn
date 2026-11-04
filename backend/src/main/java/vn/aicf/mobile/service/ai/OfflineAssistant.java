@@ -1,5 +1,6 @@
 package vn.aicf.mobile.service.ai;
 
+import vn.aicf.mobile.service.InventoryService;
 import org.springframework.stereotype.Component;
 import vn.aicf.mobile.config.AuthUser;
 import vn.aicf.mobile.service.OrderService;
@@ -32,10 +33,12 @@ public class OfflineAssistant {
     private final StatsService stats;
     private final SettingsService settings;
     private final TableService tables;
+    private final InventoryService inventory;
 
     public OfflineAssistant(ProductService products, OrderService orders, StatsService stats, SettingsService settings,
-                            TableService tables) {
+                            TableService tables, InventoryService inventory) {
         this.tables = tables;
+        this.inventory = inventory;
         this.products = products;
         this.orders = orders;
         this.stats = stats;
@@ -53,6 +56,10 @@ public class OfflineAssistant {
         }
         if (containsAny(q, "ban chay", "nhieu nhat", "top")) {
             return bestSellers();
+        }
+        // "kho" phải là CẢ TỪ: "khong" (không) cũng chứa "kho" nên không so kiểu chứa chuỗi con
+        if (containsAny(q, "nguyen lieu", "sap het", "nhap hang", "nhap them", "het sua", "het ca phe") || q.matches(".*\\bkho\\b.*")) {
+            return inventory();
         }
         if (containsAny(q, "ban trong", "con ban", "ban nao")) {
             return tablesStatus();
@@ -77,9 +84,9 @@ public class OfflineAssistant {
     /** Câu hỏi gợi ý hiện dưới khung chat (khác nhau theo vai trò). */
     public List<String> suggestions(AuthUser user) {
         if (user.isManager()) {
-            return List.of("Doanh thu hôm nay?", "Món nào bán chạy nhất?", "Bàn nào chưa thanh toán?", "Còn bàn trống không?");
+            return List.of("Doanh thu hôm nay?", "Nên nhập thêm nguyên liệu gì?", "Món nào bán chạy nhất?", "Bàn nào chưa thanh toán?");
         }
-        return List.of("Còn bàn trống không?", "Có bill nào đang chờ pha?", "Tư vấn giúp mình 1 món cho khách", "Thực đơn hiện tại");
+        return List.of("Còn bàn trống không?", "Có bill nào đang chờ pha?", "Nguyên liệu nào sắp hết?", "Tư vấn giúp mình 1 món cho khách");
     }
 
     // ------------------------------------------------------------------
@@ -121,6 +128,33 @@ public class OfflineAssistant {
                 .append(": ").append(x.statusLabel()).append(", ").append(money(x.totalAmount()))
                 .append(x.paid() ? " (đã thu)" : " (chưa thu)").append("\n"));
         return sb.toString().trim();
+    }
+
+    /** Kho: nguyên liệu hết / sắp hết + gợi ý nhập (cùng số liệu với màn Kho nguyên liệu). */
+    private String inventory() {
+        var f = inventory.forecast();
+        var need = f.items().stream().filter(i -> !i.status().equals("OK") || i.suggestImport() > 0).toList();
+        if (need.isEmpty()) {
+            return "Kho nguyên liệu đang đủ dùng, chưa cần nhập thêm.";
+        }
+        StringBuilder sb = new StringBuilder("Gợi ý nhập hàng (theo lượng dùng " + f.basedOnDays() + " ngày qua):\n");
+        need.stream().limit(8).forEach(i -> {
+            sb.append("• ").append(i.name()).append(": còn ").append(num(i.stock())).append(" ").append(i.unit())
+                    .append(" (").append(i.statusLabel().toLowerCase());
+            if (i.daysLeft() != null) {
+                sb.append(", đủ khoảng ").append(num(i.daysLeft())).append(" ngày");
+            }
+            sb.append(")");
+            if (i.suggestImport() > 0) {
+                sb.append(" → nên nhập ").append(num(i.suggestImport())).append(" ").append(i.unit());
+            }
+            sb.append("\n");
+        });
+        return sb.toString().trim();
+    }
+
+    private static String num(double v) {
+        return v == Math.rint(v) ? String.valueOf((long) v) : String.valueOf(Math.round(v * 10) / 10.0);
     }
 
     private String tablesStatus() {

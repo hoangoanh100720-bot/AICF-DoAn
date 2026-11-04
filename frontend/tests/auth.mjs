@@ -13,8 +13,9 @@
 //   Tùy chọn: --base=http://localhost:8090 --out=tests/ket-qua-auth
 // =============================================================================
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) || '').split('=').slice(1).join('=') || d;
 const BASE = arg('base', 'http://localhost:8090');
@@ -27,7 +28,7 @@ mkdirSync(OUT, { recursive: true });
 
 // ---------- Mở Chrome ẩn (hồ sơ mới mỗi lần -> chưa đăng nhập) + kết nối DevTools ----------
 const port = 9450 + Math.floor(Math.random() * 40);
-const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${resolve(OUT, 'profile-' + Date.now())}`,
+const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), 'aicf-chrome-'))}`,
   '--window-size=412,915', 'about:blank'], { stdio: 'ignore' });
 // Tắt cả cây tiến trình Chrome (Windows: chrome.kill() chỉ tắt tiến trình chính)
 process.on('exit', () => { if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(chrome.pid), '/T', '/F']); else chrome.kill(); });

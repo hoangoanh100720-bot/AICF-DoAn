@@ -1,5 +1,7 @@
 package vn.aicf.mobile.web;
 
+import vn.aicf.mobile.web.dto.OrderDtos.VietQrResponse;
+import vn.aicf.mobile.service.VietQrService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -39,6 +41,7 @@ import java.util.List;
  *   DELETE /api/orders/{id}/items/{itemId}  bớt món gọi nhầm (khi chưa pha)
  *   PATCH  /api/orders/{id}/status          Bắt đầu pha / Xong / Đã mang ra / Hủy
  *   POST   /api/orders/{id}/pay             thu tiền (tiền mặt tính tiền thối)
+ *   GET    /api/orders/{id}/vietqr          mã VietQR chuyển khoản đúng số tiền của bill
  * </pre>
  * PATCH (sửa một phần) dùng cho thao tác chỉ đổi 1-2 trường của đơn, khác PUT (thay toàn bộ).
  */
@@ -48,9 +51,11 @@ import java.util.List;
 public class OrderController {
 
     private final OrderService orders;
+    private final VietQrService vietQr;
 
-    public OrderController(OrderService orders) {
+    public OrderController(OrderService orders, VietQrService vietQr) {
         this.orders = orders;
+        this.vietQr = vietQr;
     }
 
     @PostMapping
@@ -101,6 +106,13 @@ public class OrderController {
     public OrderResponse updateStatus(@AuthenticationPrincipal AuthUser me, @PathVariable Long id,
                                       @Valid @RequestBody UpdateStatusRequest request) {
         return orders.updateStatus(me, id, request.status(), request.cancelReason());
+    }
+
+    @GetMapping("/{id}/vietqr")
+    @Operation(summary = "Mã VietQR chuyển khoản đúng số tiền của bill (khách quét bằng app ngân hàng bất kỳ)",
+            description = "Trả ảnh SVG + chuỗi dữ liệu. 409 nếu bill đã thu tiền / đã hủy, hoặc chủ quán chưa cài tài khoản nhận tiền.")
+    public VietQrResponse vietQr(@PathVariable Long id) {
+        return vietQr.forOrder(orders.get(id));
     }
 
     @PostMapping("/{id}/pay")

@@ -64,6 +64,17 @@ public final class OrderDtos {
             @Min(value = 0, message = "không được âm") Long amountReceived) {
     }
 
+    /**
+     * GET /api/orders/{id}/vietqr - mã VietQR chuyển khoản đúng số tiền của bill.
+     *
+     * @param content nội dung chuyển khoản (mã đơn, không dấu) - đối chiếu khi tiền về
+     * @param payload chuỗi dữ liệu trong mã QR (chuẩn EMVCo / NAPAS)
+     * @param svg     ảnh mã QR dạng SVG, app hiện thẳng
+     */
+    public record VietQrResponse(Long orderId, String orderCode, long amount, String bankBin, String bankName,
+                                 String accountNo, String accountName, String content, String payload, String svg) {
+    }
+
     public record ItemResponse(Long id, Long productId, String productName, long unitPrice, int quantity,
                                long lineTotal, String note) {
 

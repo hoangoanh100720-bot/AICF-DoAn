@@ -2,6 +2,7 @@
  * THANH TOÁN 1 BILL (hộp thoại tràn màn hình) - giống màn Thanh toán của app nhân viên AICF:
  * số tiền to ở trên, chọn cách trả (Tiền mặt / Chuyển khoản / Ví điện tử), tiền mặt có ô "tiền khách đưa"
  * + nút nhanh (Đủ tiền, 50.000, 100.000...) và tự tính tiền thối.
+ * Chuyển khoản: hiện mã VietQR đúng số tiền của bill (GET /api/orders/{id}/vietqr).
  * Mẫu Strategy: mỗi cách trả là 1 đối tượng tự vẽ phần nhập riêng và tự tạo dữ liệu gửi lên (POST /api/orders/{id}/pay).
  * Thêm cách trả mới = thêm 1 phần tử vào METHODS, không sửa luồng chung.
  */
@@ -49,11 +50,34 @@ const METHODS = [
     id: 'BANK_TRANSFER',
     label: 'Chuyển khoản',
     icon: 'card',
-    pane: () => ({
-      el: h('div', { class: 'st-pane' }, h('p', { class: 'note' },
-        'Khách chuyển khoản vào tài khoản của quán. Mở app ngân hàng, thấy tiền về đúng số tiền rồi mới bấm xác nhận.')),
-      body: () => ({ method: 'BANK_TRANSFER', amountReceived: null }),
-    }),
+    // Mã VietQR có sẵn số tiền + nội dung (mã đơn): khách quét bằng app ngân hàng bất kỳ, không gõ nhầm số tiền.
+    // Tải mã khi nhân viên chọn cách trả này (onShow), chỉ tải 1 lần.
+    pane: (total, order) => {
+      const box = h('div', { class: 'st-qr-box' }, h('p', { class: 'note' }, 'Đang tạo mã VietQR…'));
+      let loaded = false;
+      return {
+        el: h('div', { class: 'st-pane' }, box),
+        async onShow() {
+          if (loaded) return;
+          loaded = true;
+          try {
+            const qr = await orderRepo.vietQr(order.id);
+            mount(box,
+              h('img', { class: 'st-qr', alt: 'Mã VietQR chuyển khoản ' + money(qr.amount),
+                src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(qr.svg) }),
+              h('p', { class: 'st-qr-bank' }, h('strong', null, qr.bankName || 'Ngân hàng ' + qr.bankBin), ' · ', qr.accountNo),
+              qr.accountName ? h('p', { class: 'note' }, qr.accountName) : null,
+              h('p', { class: 'st-qr-info' }, 'Số tiền ', h('strong', null, money(qr.amount)), ' · Nội dung ', h('strong', null, qr.content)),
+              h('p', { class: 'note' }, 'Khách mở app ngân hàng → Quét QR → xác nhận. Thấy tiền về đúng số tiền và nội dung rồi mới bấm xác nhận bên dưới.'));
+          } catch (e) {
+            loaded = false;
+            mount(box, h('p', { class: 'note' }, e.message),
+              h('p', { class: 'note' }, 'Vẫn thu được: khách chuyển khoản thủ công, kiểm tra tiền về rồi bấm xác nhận.'));
+          }
+        },
+        body: () => ({ method: 'BANK_TRANSFER', amountReceived: null }),
+      };
+    },
   },
   {
     id: 'E_WALLET',
@@ -70,7 +94,7 @@ const METHODS = [
 export function openPayment(order, onPaid) {
   const total = order.totalAmount;
   const sh = sheet({ title: 'Thanh toán', full: true });
-  const panes = new Map(METHODS.map((m) => [m.id, m.pane(total)]));
+  const panes = new Map(METHODS.map((m) => [m.id, m.pane(total, order)]));
   const host = h('div');
   let current = 'CASH';
   const buttons = METHODS.map((m) => h('button', {
@@ -80,6 +104,7 @@ export function openPayment(order, onPaid) {
     current = id;
     buttons.forEach((b) => b.classList.toggle('on', b.dataset.method === id));
     host.replaceChildren(panes.get(id).el);
+    panes.get(id).onShow?.();
   }
 
   sh.body.append(

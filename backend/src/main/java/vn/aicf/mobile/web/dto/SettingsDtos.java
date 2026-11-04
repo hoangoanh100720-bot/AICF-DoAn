@@ -1,5 +1,6 @@
 package vn.aicf.mobile.web.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
@@ -33,6 +34,23 @@ public final class SettingsDtos {
             @Size(max = 100) String geminiModel,
             @Size(max = 300) String claudeApiKey,
             @Size(max = 100) String claudeModel) {
+    }
+
+    /**
+     * Tài khoản nhận tiền chuyển khoản của quán (dùng tạo mã VietQR).
+     *
+     * @param bankBin    mã BIN 6 số của ngân hàng theo NAPAS, vd 970436 = Vietcombank
+     * @param configured đã nhập đủ ngân hàng + số tài khoản chưa
+     */
+    public record BankSettings(String bankBin, String bankName, String accountNo, String accountName, boolean configured) {
+    }
+
+    /** PUT /api/settings/bank - gửi chuỗi rỗng "" để xóa (tắt mã VietQR). */
+    public record BankSettingsRequest(
+            @Schema(example = "970436") @Pattern(regexp = "(\\d{6})?", message = "mã BIN gồm 6 chữ số") String bankBin,
+            @Schema(example = "Vietcombank") @Size(max = 60) String bankName,
+            @Schema(example = "0123456789") @Pattern(regexp = "([0-9A-Za-z]{4,19})?", message = "số tài khoản 4-19 chữ số / chữ cái, không dấu cách") String accountNo,
+            @Schema(example = "NGUYEN VAN AN") @Size(max = 60) String accountName) {
     }
 
     /** Cấu hình AI trả về: chỉ cho biết ĐÃ CÓ khóa hay chưa, không trả khóa. */

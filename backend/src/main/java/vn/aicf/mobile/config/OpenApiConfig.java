@@ -32,7 +32,7 @@ import org.springframework.context.annotation.Configuration;
  *
  * <h3>Vì sao đưa vào đồ án</h3>
  * <ul>
- *   <li>Báo cáo: thầy cô thấy ngay hệ thống có những API REST nào (48 API trên 32 đường dẫn, chia 10 nhóm).</li>
+ *   <li>Báo cáo: thầy cô thấy ngay hệ thống có những API REST nào (62 API trên 41 đường dẫn, chia 11 nhóm).</li>
  *   <li>Kiểm thử backend độc lập với app: gọi thử từng API, xem mã trả về 200 / 400 / 401 / 403 / 409.</li>
  *   <li>Người làm frontend biết chính xác phải gửi JSON gì, nhận về JSON gì.</li>
  * </ul>

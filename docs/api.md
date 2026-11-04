@@ -4,7 +4,7 @@ App bán hàng **nội bộ** của quán: chủ quán (`OWNER`), quản lý (`M
 
 - Backend: **Spring Boot 3 (Java 21)**, địa chỉ gốc `http://localhost:8090`.
 - Tài liệu tương tác (Swagger UI): `/swagger-ui.html` · đặc tả OpenAPI 3: `/v3/api-docs` (nhập được vào Postman).
-- **48 API, 32 đường dẫn, 10 nhóm** (đúng như các nhóm 01–10 trên trang Swagger).
+- **62 API, 41 đường dẫn, 11 nhóm** (đúng như các nhóm 01–11 trên trang Swagger).
 - Dữ liệu vào/ra: JSON (UTF-8). Ngày giờ dạng ISO `2026-10-25T09:30:00`. Tiền: số nguyên, đơn vị đồng.
 - Xác thực: header `Authorization: Bearer <token>` (token lấy từ `/api/auth/register`, `/api/auth/firebase` hoặc `/api/auth/login`, hạn 72 giờ).
 - Ký hiệu quyền: 🌐 mọi người · 🔑 đã đăng nhập (mọi vai trò) · 👔 `OWNER` hoặc `MANAGER` · 👑 chỉ `OWNER`.
@@ -93,6 +93,7 @@ curl -X POST http://localhost:8090/api/auth/login -H "Content-Type: application/
 | 🔑 | `DELETE /api/orders/{id}/items/{itemId}` | Bớt món gọi nhầm (chỉ khi bill còn `NEW`, chưa thu tiền) |
 | 🔑 | `PATCH /api/orders/{id}/status` | `{status, cancelReason?}`: `NEW → PREPARING → READY → SERVED`, hoặc `CANCELLED`. Nhân viên chỉ hủy bill chưa pha; quản lý / chủ quán hủy mọi bill chưa thu tiền |
 | 🔑 | `POST /api/orders/{id}/pay` | Thu tiền `{paymentMethod: CASH\|BANK_TRANSFER\|E_WALLET, amountReceived?}` → `changeAmount` (tiền thối) |
+| 🔑 | `GET /api/orders/{id}/vietqr` | **Mã VietQR** chuyển khoản đúng số tiền: `{amount, bankName, accountNo, accountName, content, payload, svg}`. `content` = mã đơn không dấu; `payload` = chuỗi EMVCo / NAPAS; `svg` = ảnh mã QR. 409 nếu đã thu tiền / đã hủy / chưa cài tài khoản nhận tiền |
 
 Vòng đời: bill **hoàn tất** (`COMPLETED`, bàn trống lại) khi đã phục vụ (`SERVED`) **và** đã thu tiền – máy chủ tự chuyển, không ai chuyển tay.
 
@@ -110,6 +111,8 @@ POST /api/orders/7/pay   { "paymentMethod": "CASH", "amountReceived": 200000 }
 ```
 
 Mở bill / gọi thêm → thông báo cho cả quán (quầy pha chế); bill pha xong → báo người mở bill mang ra; hủy bill → báo chủ quán / quản lý.
+
+Bill chuyển sang `READY` (quầy bấm "Xong") → **kho tự trừ nguyên liệu** theo công thức của từng món (mỗi món 1 lần, món gọi thêm được trừ khi pha xong lần sau).
 
 ## 07. Thông báo & FCM (6 API)
 
@@ -147,4 +150,28 @@ Công cụ dữ liệu của AI: `get_menu`, `get_shop_info`, `get_open_orders`,
 | 🌐 | `GET /api/shop` | `{name, address, hours, openNow, firebaseEnabled, aiMode}` (`openNow`: đang trong giờ mở cửa) |
 | 👑 | `PUT /api/settings/shop` | `{name, address, hours}` |
 | 👑 | `GET /api/settings/ai` | `{provider, geminiModel, geminiKeySet, claudeModel, claudeKeySet}` (không trả khóa) |
+| 👑 | `GET /api/settings/bank` | Tài khoản nhận tiền VietQR `{bankBin, bankName, accountNo, accountName, configured}` |
+| 👑 | `PUT /api/settings/bank` | `{bankBin (6 số, vd 970436 Vietcombank), bankName, accountNo, accountName}`; gửi `""` để xóa |
 | 👑 | `PUT /api/settings/ai` | `{provider, geminiApiKey?, geminiModel?, claudeApiKey?, claudeModel?}` – khóa để trống = giữ nguyên |
+
+## 11. Nguyên liệu – kho & công thức (11 API)
+
+| | API | Mô tả |
+|---|---|---|
+| 🔑 | `GET /api/ingredients` · `GET /api/ingredients/{id}` | Nguyên liệu: `{name, unit, stock, minStock, low, usedIn}` (`low` = dưới ngưỡng, `usedIn` = số món dùng) |
+| 👔 | `POST` / `PUT /{id}` / `DELETE /{id}` `/api/ingredients` | `{name, unit, stock (chỉ khi thêm mới), minStock}`. Sửa không đổi tồn kho; còn trong công thức thì không xóa được (409) |
+| 👔 | `POST /api/ingredients/{id}/import` | Nhập hàng `{quantity, note?}` → tồn kho + quantity |
+| 👔 | `POST /api/ingredients/{id}/adjust` | Kiểm kho `{actualStock, note?}` → tồn kho = số đếm thực tế, ghi chênh lệch |
+| 🔑 | `GET /api/ingredients/movements?ingredientId=&limit=100` | Lịch sử: `{change, reason: SALE\|IMPORT\|ADJUST, stockAfter, orderCode, byName, createdAt}` |
+| 🔑 | `GET /api/ingredients/forecast` | **Gợi ý nhập hàng**: mỗi nguyên liệu `{stock, usedLast7Days, avgPerDay, daysLeft, suggestImport, status: OUT\|LOW\|OK}`; `suggestImport` = đủ dùng 7 ngày tới + giữ mức tối thiểu |
+| 🔑 | `GET /api/products/{id}/recipe` | Công thức món `{lines: [{ingredientId, ingredientName, unit, quantity}]}` |
+| 👔 | `PUT /api/products/{id}/recipe` | `{lines: [{ingredientId, quantity}]}` – thay toàn bộ; mỗi nguyên liệu 1 dòng (trùng → 400) |
+
+Tồn kho xuống dưới `minStock` → chủ quán / quản lý nhận thông báo "Nguyên liệu sắp hết". Trợ lý AI có công cụ `get_inventory` (dùng chung số liệu với `/forecast`).
+
+```json
+GET /api/ingredients/forecast
+→ { "basedOnDays": 7, "outCount": 0, "lowCount": 1, "items": [
+    { "name": "Sữa đặc", "unit": "ml", "stock": 290, "minStock": 800, "usedLast7Days": 2710, "avgPerDay": 387.14,
+      "daysLeft": 0.75, "suggestImport": 3300, "status": "LOW", "statusLabel": "Sắp hết" }, … ] }
+```

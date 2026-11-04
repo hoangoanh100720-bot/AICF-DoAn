@@ -30,8 +30,9 @@ import java.util.List;
  *   API                                               Ai được gọi
  *   ------------------------------------------------  ---------------------------------------------
  *   /api/auth/** (đăng nhập), GET /api/shop, /api/health  Mọi người (màn đăng nhập cần tên quán)
- *   GET /api/categories, /products, /tables           Mọi người ĐÃ ĐĂNG NHẬP
+ *   GET /api/categories, /products, /tables, /ingredients   Mọi người ĐÃ ĐĂNG NHẬP
  *   POST/PUT/DELETE categories, products, tables      OWNER, MANAGER (quản lý thực đơn, sơ đồ bàn)
+ *   POST/PUT/DELETE ingredients, PUT công thức món    OWNER, MANAGER (kho nguyên liệu)
  *   /api/stats/**                                     OWNER, MANAGER
  *   /api/settings/**                                  OWNER (thông tin quán, khóa API AI)
  *   /api/users/me/**                                  Mọi người đã đăng nhập
@@ -65,8 +66,8 @@ public class SecurityConfig {
                         // Trình duyệt gửi OPTIONS trước request khác nguồn (CORS preflight)
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/api/auth/**", "/api/health", "/api/shop").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/categories/**", "/api/products/**", "/api/tables/**").authenticated()
-                        .requestMatchers("/api/categories/**", "/api/products/**", "/api/tables/**").hasAnyRole("OWNER", "MANAGER")
+                        .requestMatchers(HttpMethod.GET, "/api/categories/**", "/api/products/**", "/api/tables/**", "/api/ingredients/**").authenticated()
+                        .requestMatchers("/api/categories/**", "/api/products/**", "/api/tables/**", "/api/ingredients/**").hasAnyRole("OWNER", "MANAGER")
                         .requestMatchers("/api/users/me", "/api/users/me/**").authenticated()
                         .requestMatchers("/api/stats/**", "/api/users/**").hasAnyRole("OWNER", "MANAGER")
                         .requestMatchers("/api/settings/**").hasRole("OWNER")

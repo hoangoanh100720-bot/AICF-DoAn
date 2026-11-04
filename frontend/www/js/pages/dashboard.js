@@ -2,12 +2,13 @@
  * TỔNG QUAN (chủ quán / quản lý) - giống màn Tổng quan của app nhân viên AICF:
  *   ô KPI lớn "Doanh thu hôm nay" (tách tiền mặt / chuyển khoản), bill đã thu, bàn đang có khách, đơn hủy;
  *   biểu đồ cột doanh thu 7 ngày; 5 món bán chạy (thanh ngang); mục "Cần chú ý".
- * Dữ liệu: GET /api/stats/dashboard?date=... + GET /api/orders/active. Tự làm mới mỗi 30 giây.
+ * Dữ liệu: GET /api/stats/dashboard?date=... + GET /api/orders/active + GET /api/ingredients/forecast (nguyên liệu sắp hết). Tự làm mới mỗi 30 giây.
  */
 import { h, mount } from '../core/dom.js';
 import { money, shortMoney, todayIso } from '../core/format.js';
 import { appState } from '../core/store.js';
-import { orderRepo, statsRepo } from '../data/repositories.js';
+import { navigate } from '../core/router.js';
+import { ingredientRepo, orderRepo, statsRepo } from '../data/repositories.js';
 import { errorState, poll, spinner, toolbar } from '../ui/components.js';
 import { icon } from '../ui/icons.js';
 
@@ -25,8 +26,8 @@ export function render(ctx) {
 
   const load = async () => {
     try {
-      const [d, open] = await Promise.all([statsRepo.dashboard(date), orderRepo.active()]);
-      draw(host, d, open, date === todayIso());
+      const [d, open, stock] = await Promise.all([statsRepo.dashboard(date), orderRepo.active(), ingredientRepo.forecast().catch(() => null)]);
+      draw(host, d, open, date === todayIso(), stock);
     } catch (err) {
       mount(host, errorState(err, load));
     }
@@ -38,7 +39,7 @@ export function render(ctx) {
     toolbar('Chào ' + part + ', ' + (appState.get().user?.fullName || '')), h('div', { class: 'st-toolbar' }, h('span', { class: 'note' }, 'Số liệu ngày'), picker), host);
 }
 
-function draw(host, d, open, isToday) {
+function draw(host, d, open, isToday, stock) {
   const kpi = (iconName, label, value, note, hero = false) => h('div', { class: 'st-kpi wide' + (hero ? ' hero' : '') },
     h('span', { class: 'st-kpi-icon' }, icon(iconName, 20)), h('div', null, h('span', null, label), h('strong', null, value), h('small', null, note)));
 
@@ -60,6 +61,11 @@ function draw(host, d, open, isToday) {
   if (isToday && ready.length) alerts.push(['bad', 'bell', ready.length + ' bill đã pha xong, chờ mang ra: ' + ready.map((o) => o.tableName || 'mang về').join(', ') + '.']);
   if (isToday && waiting.length >= 5) alerts.push(['warn', 'coffee', 'Quầy pha chế đang có ' + waiting.length + ' bill chờ - cân nhắc thêm người đứng quầy.']);
   if (isToday && unpaid.length) alerts.push(['warn', 'dollar', unpaid.length + ' bill chưa thu tiền, tổng ' + money(unpaid.reduce((s, o) => s + o.totalAmount, 0)) + '.']);
+  // Kho nguyên liệu: hết / sắp hết (bấm để mở Kho nguyên liệu)
+  if (stock && (stock.outCount || stock.lowCount)) {
+    const names = stock.items.filter((f) => f.status !== 'OK').slice(0, 4).map((f) => f.name).join(', ');
+    alerts.push(['bad', 'bag', (stock.outCount ? stock.outCount + ' nguyên liệu đã hết, ' : '') + (stock.lowCount ? stock.lowCount + ' sắp hết' : '') + ': ' + names + '. Bấm để xem gợi ý nhập hàng.', '/inventory']);
+  }
   if (d.cancelledCount > 0) alerts.push(['info', 'alert', d.cancelledCount + ' đơn bị hủy trong ngày - xem lý do ở mục Đơn hàng.']);
   if (!alerts.length) alerts.push(['ok', 'check', 'Mọi thứ đang ổn. Chưa có điều gì cần chú ý.']);
 
@@ -83,5 +89,6 @@ function draw(host, d, open, isToday) {
         h('span', { class: 'note' }, p.quantity + ' ly · ' + shortMoney(p.revenue))))
         : h('p', { class: 'note' }, 'Chưa có bill nào thu tiền trong ngày.')),
     h('div', { class: 'card' }, h('strong', null, 'Cần chú ý'),
-      alerts.map(([kind, ic, msg]) => h('div', { class: 'st-alert ' + kind }, icon(ic, 18), h('span', null, msg)))));
+      alerts.map(([kind, ic, msg, link]) => h('div', { class: 'st-alert ' + kind + (link ? ' click' : ''), 'data-link': link || null,
+        onclick: link ? () => navigate(link) : null }, icon(ic, 18), h('span', null, msg)))));
 }

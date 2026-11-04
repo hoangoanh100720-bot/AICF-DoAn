@@ -1,5 +1,8 @@
 package vn.aicf.mobile.web;
 
+import vn.aicf.mobile.web.dto.SettingsDtos.BankSettingsRequest;
+import vn.aicf.mobile.web.dto.SettingsDtos.BankSettings;
+import vn.aicf.mobile.service.VietQrService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -29,6 +32,8 @@ import java.util.Map;
  *   PUT /api/settings/shop   sửa tên / địa chỉ / giờ mở cửa                                     OWNER
  *   GET /api/settings/ai     xem cấu hình AI (không trả khóa)                                   OWNER
  *   PUT /api/settings/ai     đổi dịch vụ AI, model, khóa API                                    OWNER
+ *   GET /api/settings/bank   tài khoản nhận tiền chuyển khoản (VietQR)                          OWNER
+ *   PUT /api/settings/bank   sửa tài khoản nhận tiền                                            OWNER
  * </pre>
  */
 @Tag(name = "10. Hệ thống & cài đặt", description = "Kiểm tra máy chủ, thông tin quán; chủ quán sửa thông tin quán và cấu hình Trợ lý AI")
@@ -40,7 +45,11 @@ public class SettingsController {
     private final ChatService chat;
     private final FirebaseService firebase;
 
-    public SettingsController(SettingsService settings, AiSettings ai, ChatService chat, FirebaseService firebase) {
+    private final VietQrService vietQr;
+
+    public SettingsController(SettingsService settings, AiSettings ai, ChatService chat, FirebaseService firebase,
+                              VietQrService vietQr) {
+        this.vietQr = vietQr;
         this.settings = settings;
         this.ai = ai;
         this.chat = chat;
@@ -80,6 +89,32 @@ public class SettingsController {
             settings.set(SettingsService.SHOP_HOURS, r.hours());
         }
         return shop();
+    }
+
+    @GetMapping("/api/settings/bank")
+    @Operation(summary = "Tài khoản nhận tiền chuyển khoản - in lên mã VietQR khi thu tiền (OWNER)")
+    public BankSettings getBank() {
+        return vietQr.bank();
+    }
+
+    @PutMapping("/api/settings/bank")
+    @Operation(summary = "Sửa tài khoản nhận tiền chuyển khoản (OWNER)",
+            description = "bankBin: mã BIN 6 số của ngân hàng (970436 Vietcombank, 970415 VietinBank, 970418 BIDV, 970422 MB...). "
+                    + "Tên chủ tài khoản viết HOA không dấu như trên thẻ.")
+    public BankSettings updateBank(@Valid @RequestBody BankSettingsRequest r) {
+        if (r.bankBin() != null) {
+            settings.set(SettingsService.BANK_BIN, r.bankBin());
+        }
+        if (r.bankName() != null) {
+            settings.set(SettingsService.BANK_NAME, r.bankName());
+        }
+        if (r.accountNo() != null) {
+            settings.set(SettingsService.BANK_ACCOUNT, r.accountNo());
+        }
+        if (r.accountName() != null) {
+            settings.set(SettingsService.BANK_HOLDER, r.accountName().toUpperCase(java.util.Locale.ROOT));
+        }
+        return vietQr.bank();
     }
 
     @GetMapping("/api/settings/ai")

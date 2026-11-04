@@ -30,6 +30,11 @@ erDiagram
     orders ||--|{ order_items : "gồm"
     products |o--o{ order_items : "được gọi"
     orders |o--o{ notifications : "liên quan"
+    products ||--o{ recipe_items : "công thức"
+    ingredients ||--o{ recipe_items : "dùng trong"
+    ingredients ||--o{ stock_movements : "lịch sử kho"
+    order_items |o--o{ stock_movements : "trừ kho khi pha xong"
+    users |o--o{ stock_movements : "người nhập / kiểm"
 
     users { INTEGER id PK
       TEXT username UK
@@ -88,6 +93,23 @@ erDiagram
       INTEGER is_read }
     app_settings { TEXT setting_key PK
       TEXT setting_value }
+    ingredients { INTEGER id PK
+      TEXT name UK
+      TEXT unit
+      REAL stock
+      REAL min_stock }
+    recipe_items { INTEGER id PK
+      INTEGER product_id FK
+      INTEGER ingredient_id FK
+      REAL quantity }
+    stock_movements { INTEGER id PK
+      INTEGER ingredient_id FK
+      REAL change_qty
+      TEXT reason
+      INTEGER order_item_id FK
+      TEXT order_code
+      INTEGER created_by FK
+      REAL stock_after }
 ```
 
 ### Các bảng
@@ -103,7 +125,10 @@ erDiagram
 | `chat_messages` | Lịch sử chat AI | `role` USER/ASSISTANT; `mode` LLM (AI thật) / OFFLINE (chế độ cơ bản) |
 | `device_tokens` | Mã FCM của thiết bị | `token` UNIQUE – đăng nhập tài khoản khác trên cùng máy thì mã chuyển chủ; mã Firebase báo hết hiệu lực được tự xóa |
 | `notifications` | Hộp thư trong app | đơn mới / gọi thêm (cho quầy pha chế), đồ đã xong (cho người mở bill), đơn hủy (cho chủ quán, quản lý); luôn lưu kể cả khi chưa bật Firebase |
-| `app_settings` | Cấu hình khóa/giá trị | tên quán, giờ mở cửa, dịch vụ AI, khóa API… chủ quán sửa trên app |
+| `app_settings` | Cấu hình khóa/giá trị | tên quán, giờ mở cửa, dịch vụ AI, khóa API, **tài khoản nhận tiền VietQR** (`bank.bin`, `bank.account`, `bank.holder`)… chủ quán sửa trên app |
+| `ingredients` | Nguyên liệu trong kho | `stock`, `min_stock` kiểu REAL (có số lẻ: 0,5 quả cam); dưới `min_stock` thì báo "sắp hết"; `stock` chỉ đổi qua nhập hàng / kiểm kho / pha món để luôn có lịch sử |
+| `recipe_items` | Công thức món | 1 phần món dùng bao nhiêu nguyên liệu; UNIQUE (`product_id`, `ingredient_id`); xóa món thì xóa công thức (CASCADE), nguyên liệu còn trong công thức thì không xóa được (RESTRICT) |
+| `stock_movements` | Lịch sử xuất / nhập kho | `reason` SALE (pha món) / IMPORT (nhập hàng) / ADJUST (kiểm kho); SALE gắn `order_item_id` → mỗi món chỉ bị trừ kho 1 lần; `stock_after` = tồn kho ngay sau lần đó; lượng SALE 7 ngày gần nhất là cơ sở để AI gợi ý nhập hàng |
 
 Chú thích **từng cột** nằm ngay trong [`schema.sql`](../backend/src/main/resources/db/schema.sql).
 
@@ -119,6 +144,10 @@ SELECT new TopProduct(i.productName, SUM(i.quantity), SUM(i.unitPrice * i.quanti
 FROM OrderItem i JOIN i.order o
 WHERE o.paid = true AND o.status <> CANCELLED AND o.paidAt >= :from AND o.paidAt < :to
 GROUP BY i.productName ORDER BY SUM(i.quantity) DESC
+
+-- Lượng nguyên liệu đã dùng để pha món từ 7 ngày trước (StockMovementRepository.usageSince) -> gợi ý nhập hàng
+SELECT m.ingredient.id, -SUM(m.changeQty) FROM StockMovement m
+WHERE m.reason = SALE AND m.createdAt >= :from GROUP BY m.ingredient.id
 ```
 
 ## 2. CSDL trong điện thoại (`aicf_local`)

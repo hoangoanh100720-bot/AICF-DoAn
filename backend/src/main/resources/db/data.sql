@@ -65,3 +65,44 @@ SELECT * FROM (
 INSERT OR IGNORE INTO app_settings (setting_key, setting_value) VALUES ('shop.name', 'AICF Coffee');
 INSERT OR IGNORE INTO app_settings (setting_key, setting_value) VALUES ('shop.address', '123 Đường Cà Phê, Quận 1, TP.HCM');
 INSERT OR IGNORE INTO app_settings (setting_key, setting_value) VALUES ('shop.hours', '7:00 - 22:00 hằng ngày');
+
+-- ---------- Nguyên liệu (tồn kho ban đầu, mức báo "sắp hết") ----------
+INSERT INTO ingredients (name, unit, stock, min_stock)
+SELECT * FROM (
+    SELECT 'Cà phê bột', 'g', 3000, 800
+    UNION ALL SELECT 'Sữa đặc', 'ml', 3000, 800
+    UNION ALL SELECT 'Sữa tươi', 'ml', 8000, 2000
+    UNION ALL SELECT 'Đường', 'g', 5000, 1000
+    UNION ALL SELECT 'Trà đen', 'g', 600, 150
+    UNION ALL SELECT 'Trà xanh nhài', 'g', 500, 120
+    UNION ALL SELECT 'Đào ngâm', 'miếng', 80, 24
+    UNION ALL SELECT 'Cam tươi', 'quả', 20, 6
+    UNION ALL SELECT 'Vải ngâm', 'quả', 120, 40
+    UNION ALL SELECT 'Bột kem béo', 'g', 1500, 400
+    UNION ALL SELECT 'Trân châu đường đen', 'g', 2500, 600
+    UNION ALL SELECT 'Bánh quy Oreo', 'cái', 40, 12
+    UNION ALL SELECT 'Kem tươi', 'ml', 2000, 500
+    UNION ALL SELECT 'Bột matcha', 'g', 300, 80
+    UNION ALL SELECT 'Bánh tiramisu', 'cái', 12, 4
+    UNION ALL SELECT 'Bánh croissant', 'cái', 15, 5
+) WHERE NOT EXISTS (SELECT 1 FROM ingredients);
+
+-- ---------- Công thức: 1 phần món dùng bao nhiêu nguyên liệu (ghép theo TÊN món / nguyên liệu) ----------
+WITH r (product, ingredient, qty) AS (VALUES
+    ('Cà phê sữa đá', 'Cà phê bột', 25), ('Cà phê sữa đá', 'Sữa đặc', 30),
+    ('Cà phê đen đá', 'Cà phê bột', 25), ('Cà phê đen đá', 'Đường', 15),
+    ('Bạc xỉu', 'Cà phê bột', 15), ('Bạc xỉu', 'Sữa đặc', 30), ('Bạc xỉu', 'Sữa tươi', 60),
+    ('Latte', 'Cà phê bột', 18), ('Latte', 'Sữa tươi', 180),
+    ('Cappuccino', 'Cà phê bột', 18), ('Cappuccino', 'Sữa tươi', 120),
+    ('Trà đào cam sả', 'Trà đen', 8), ('Trà đào cam sả', 'Đào ngâm', 3), ('Trà đào cam sả', 'Cam tươi', 0.5), ('Trà đào cam sả', 'Đường', 20),
+    ('Trà sữa trân châu', 'Trà đen', 8), ('Trà sữa trân châu', 'Bột kem béo', 30), ('Trà sữa trân châu', 'Trân châu đường đen', 50), ('Trà sữa trân châu', 'Đường', 20),
+    ('Trà vải', 'Trà xanh nhài', 8), ('Trà vải', 'Vải ngâm', 4), ('Trà vải', 'Đường', 20),
+    ('Cookie đá xay', 'Bánh quy Oreo', 2), ('Cookie đá xay', 'Sữa tươi', 100), ('Cookie đá xay', 'Kem tươi', 40), ('Cookie đá xay', 'Đường', 15),
+    ('Matcha đá xay', 'Bột matcha', 10), ('Matcha đá xay', 'Sữa tươi', 120), ('Matcha đá xay', 'Kem tươi', 40), ('Matcha đá xay', 'Đường', 15),
+    ('Bánh tiramisu', 'Bánh tiramisu', 1),
+    ('Bánh croissant', 'Bánh croissant', 1))
+INSERT INTO recipe_items (product_id, ingredient_id, quantity)
+SELECT p.id, i.id, r.qty FROM r
+JOIN products p ON p.name = r.product
+JOIN ingredients i ON i.name = r.ingredient
+WHERE NOT EXISTS (SELECT 1 FROM recipe_items);

@@ -146,7 +146,7 @@ export function confirmBox({ title = 'Xác nhận', message, okText = 'Đồng �
 
 /**
  * Tạo 1 ô nhập theo cấu hình. Kiểu: text | password | email | tel | number | textarea | select | switch.
- * @param {object} f  { name, label, type, required, min, max, minLength, placeholder, hint, options: [{value,label}] }
+ * @param {object} f  { name, label, type, required, min, max, step, minLength, placeholder, hint, inputmode, options: [{value,label}] }
  */
 function control(f, value) {
   const id = 'f-' + f.name + '-' + Math.random().toString(36).slice(2, 7);
@@ -165,7 +165,8 @@ function control(f, value) {
   } else {
     input = h('input', {
       ...common, type: f.type || 'text', value: value ?? '', min: f.min ?? null, max: f.max ?? null,
-      minlength: f.minLength ?? null, inputmode: f.type === 'number' ? 'numeric' : null,
+      minlength: f.minLength ?? null, step: f.step ?? null,   // step: 'any' = cho phép số lẻ (vd 0.5 quả cam)
+      inputmode: f.type === 'number' ? (f.step === 'any' ? 'decimal' : 'numeric') : (f.inputmode ?? null),
     });
   }
   return h('div', { class: 'field', dataset: { field: f.name } },

@@ -8,7 +8,7 @@ Phát triển lại từ dự án **AICF** (bản 2.0, lấy từ GitHub `NhatT4
 - **Frontend** (`frontend/`): HTML/CSS/JavaScript thuần (ES Modules, không cần build), chạy được:
   - **PWA**: mở trên trình duyệt điện thoại → "Thêm vào màn hình chính", chạy toàn màn hình.
   - **App Android** đóng gói bằng **Capacitor** (`frontend/android`), lưu dữ liệu cục bộ bằng **SQLite**.
-- **Backend** (`backend/`): **REST API Spring Boot 3 (Java 21)** dùng chung cho mọi thiết bị trong quán – **48 API, 10 nhóm**, CSDL **SQLite**, xác thực **JWT**, **Google Firebase** (đăng ký / đăng nhập / quên mật khẩu bằng email, đăng nhập Google, thông báo đẩy FCM), **Trợ lý AI** dùng lại từ AICF (Gemini / Claude, có chế độ cơ bản khi không có khóa API).
+- **Backend** (`backend/`): **REST API Spring Boot 3 (Java 21)** dùng chung cho mọi thiết bị trong quán – **62 API, 11 nhóm**, CSDL **SQLite**, xác thực **JWT**, **Google Firebase** (đăng ký / đăng nhập / quên mật khẩu bằng email, đăng nhập Google, thông báo đẩy FCM), **Trợ lý AI** dùng lại từ AICF (Gemini / Claude, có chế độ cơ bản khi không có khóa API).
 
 ```
 AICF-DoAn/
@@ -49,7 +49,7 @@ AICF-DoAn/
     ├── Huong-dan-REST-API-Spring.docx  hướng dẫn đọc / viết REST API bằng Spring Boot
     ├── flows.md                 sơ đồ luồng hoạt động các chức năng (Mermaid)
     ├── database.md              mô tả cơ sở dữ liệu (ERD, từng bảng)
-    └── api.md                   danh sách 48 REST API + ví dụ
+    └── api.md                   danh sách 62 REST API + ví dụ
 ```
 
 ---
@@ -148,6 +148,26 @@ Dùng dự án Firebase khác: tạo dự án tại <https://console.firebase.go
 
 ---
 
+## 3b. Thanh toán VietQR & Kho nguyên liệu (điểm khác biệt)
+
+**Thanh toán bằng mã VietQR**
+1. Chủ quán: *Thêm → Cài đặt quán & AI → Tài khoản nhận tiền (VietQR)*: chọn ngân hàng, nhập số tài khoản, tên chủ tài khoản.
+2. Nhân viên thu tiền → chọn **Chuyển khoản** → app hiện mã QR có SẴN đúng số tiền của bill và nội dung = mã đơn (vd `DH202611040007`).
+3. Khách quét bằng app ngân hàng bất kỳ → xác nhận. Nhân viên thấy tiền về đúng số tiền / nội dung → bấm *Xác nhận đã thu*.
+
+Mã QR được tạo **ngay trên máy chủ** theo chuẩn VietQR của NAPAS (EMVCo, có mã kiểm tra CRC16) và vẽ bằng thư viện ZXing – không gọi dịch vụ ngoài, không cần Internet. Code: `backend/.../service/VietQrService.java`, `frontend/www/js/pages/payment.js`.
+
+**Kho nguyên liệu** (*Thêm → Kho nguyên liệu*, chủ quán / quản lý)
+- **Tồn kho**: 16 nguyên liệu mẫu, thanh mức còn lại, nhãn *Sắp hết* / *Hết*; chạm 1 nguyên liệu để **Nhập hàng**, **Kiểm kho** (nhập số đếm thực tế, ghi hao hụt), sửa, xem lịch sử.
+- **Công thức**: 1 phần mỗi món dùng bao nhiêu nguyên liệu (vd 1 ly Cà phê sữa đá = 25 g cà phê bột + 30 ml sữa đặc).
+- **Tự trừ kho**: quầy pha chế bấm **Xong** → trừ nguyên liệu theo công thức × số lượng (mỗi món 1 lần).
+- **Báo sắp hết**: xuống dưới ngưỡng → chủ quán / quản lý nhận thông báo (trong app + thông báo đẩy); màn Tổng quan hiện cảnh báo.
+- **AI gợi ý nhập hàng**: từ lượng dùng 7 ngày qua → còn đủ mấy ngày, nên nhập bao nhiêu. Hỏi Trợ lý AI *"Nên nhập thêm nguyên liệu gì?"* cũng ra cùng số liệu (công cụ `get_inventory`).
+
+Code: `backend/.../service/InventoryService.java`, `web/IngredientController.java`, `web/RecipeController.java`, bảng `ingredients`, `recipe_items`, `stock_movements`; `frontend/www/js/pages/inventory.js`.
+
+---
+
 ## 4. Trợ lý AI (tận dụng từ dự án AICF)
 
 Giữ nguyên kiến trúc Trợ lý AI của AICF, rút gọn cho đồ án:
@@ -192,7 +212,9 @@ Controller (web)  →  Service  →  Repository  →  Entity  ⇄  SQLite
 
 | Lệnh | Kiểm tra |
 |---|---|
-| `cd backend && run.cmd test` | 10 bài kiểm thử tích hợp (JUnit + MockMvc trên SQLite thật): **đăng ký / đăng nhập Firebase** (Firebase giả lập), phân quyền 3 vai trò, vòng bán hàng tại bàn đầy đủ (mở bill, gọi thêm, bớt món, pha chế, thu tiền + tiền thối), mang đi trả trước, luật hủy đơn, quản lý tài khoản, CRUD, Trợ lý AI, giờ mở cửa, **Swagger đủ 48 API / 10 nhóm** |
+| `cd backend && run.cmd test` | 12 bài kiểm thử tích hợp (JUnit + MockMvc trên SQLite thật): **đăng ký / đăng nhập Firebase** (Firebase giả lập), **kho nguyên liệu** (trừ kho khi pha xong, nhập hàng, kiểm kho, báo sắp hết, gợi ý nhập, công thức), **VietQR** (cấu trúc mã + CRC16), phân quyền 3 vai trò, vòng bán hàng tại bàn đầy đủ (mở bill, gọi thêm, bớt món, pha chế, thu tiền + tiền thối), mang đi trả trước, luật hủy đơn, quản lý tài khoản, CRUD, Trợ lý AI, giờ mở cửa, **Swagger đủ 62 API / 11 nhóm** |
+| `cd frontend && node tests/kho-vietqr.mjs` | 16 bước trên Chrome: cài tài khoản nhận tiền → thu tiền Chuyển khoản hiện mã VietQR đúng số tiền → quầy bấm Xong trừ kho → Kho nguyên liệu (gợi ý nhập hàng, nhập hàng, công thức, lịch sử) → Trợ lý AI trả lời về kho. Chạy xong tự trả lại tài khoản nhận tiền như cũ |
+| `cd frontend && node tests/auth.mjs` | 14 bước: màn đăng nhập, Quên mật khẩu, Đăng ký (thêm `--email= --password=` để làm thật với Firebase) |
 | Android Studio: chuột phải `frontend/android/app/src/androidTest/.../LoginScreenTest.java` → **Run** (hoặc `cd frontend/android` → `gradlew :app:connectedDebugAndroidTest`) | 6 bài kiểm thử giao diện Espresso trên máy ảo: màn hình chính là màn đăng nhập, đăng nhập, báo lỗi khi bỏ trống, mở Quên mật khẩu, mở Đăng ký, kiểm tra nhập lại mật khẩu. Bài đăng nhập cần backend đang chạy |
 | `cd frontend && node tests/e2e.mjs http://localhost:8090` | 48 bước kiểm thử giao diện trên Chrome ẩn (cỡ màn hình điện thoại), chụp ảnh từng màn vào `tests/ket-qua/` – dùng làm hình minh họa báo cáo |
 

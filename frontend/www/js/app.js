@@ -39,6 +39,7 @@ const VIEWS = [
   { id: 'history', path: '/history', title: 'Đơn hàng', icon: 'clipboard', roles: ALL, load: () => import('./pages/history.js') },
   { id: 'chat', path: '/chat', title: 'Trợ lý AI', icon: 'chat', roles: ALL, load: () => import('./pages/chat.js') },
   { id: 'manage', path: '/manage', title: 'Thực đơn & bàn', icon: 'book', roles: MANAGERS, load: () => import('./pages/manage.js') },
+  { id: 'inventory', path: '/inventory', title: 'Kho nguyên liệu', icon: 'bag', roles: MANAGERS, load: () => import('./pages/inventory.js') },
   { id: 'staff', path: '/staff', title: 'Nhân viên', icon: 'users', roles: MANAGERS, load: () => import('./pages/staff.js') },
   { id: 'settings', path: '/settings', title: 'Cài đặt quán & AI', icon: 'settings', roles: ['OWNER'], load: () => import('./pages/settings.js') },
   { id: 'notifications', path: '/notifications', title: 'Thông báo', icon: 'bell', roles: ALL, nav: false, load: () => import('./pages/notifications.js') },

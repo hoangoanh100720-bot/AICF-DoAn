@@ -23,12 +23,19 @@
 --     │            │
 --     │            n
 --     │       order_items n───1 products n───1 categories
+--     │            │                │
+--     │            │                1
+--     │            │                │
+--     │            │                n
+--     │            │          recipe_items n───1 ingredients 1───n stock_movements
+--     │            └──────────────────────────────────────────────────────┘ (order_item_id: trừ kho khi pha xong)
 --     │
 --     ├──1───n chat_messages     (lịch sử chat AI của từng người)
 --     ├──1───n device_tokens     (mã FCM của từng điện thoại để gửi thông báo đẩy)
 --     └──1───n notifications     (hộp thư thông báo trong app)
 --
---   app_settings: bảng khóa - giá trị, lưu cấu hình đổi được lúc chạy (khóa API AI...)
+--   app_settings: bảng khóa - giá trị, lưu cấu hình đổi được lúc chạy (khóa API AI, tài khoản nhận tiền VietQR...)
+--   * Số lượng nguyên liệu: REAL (có số lẻ, vd 0.5 quả cam, 12.5 g).
 -- =============================================================================
 
 
@@ -218,3 +225,62 @@ CREATE TABLE IF NOT EXISTS app_settings (
     setting_value TEXT,                                -- giá trị (luôn lưu dạng chữ)
     updated_at    TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
+
+
+-- -----------------------------------------------------------------------------
+-- 11. INGREDIENTS - Nguyên liệu trong kho (cà phê bột, sữa đặc, trân châu...)
+--     stock tự giảm khi quầy pha xong món (theo công thức), tăng khi nhập hàng.
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS ingredients (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    name       TEXT    NOT NULL UNIQUE,                -- tên nguyên liệu
+    unit       TEXT    NOT NULL,                       -- đơn vị: g, ml, quả, cái...
+    stock      REAL    NOT NULL DEFAULT 0,             -- tồn kho hiện tại (âm = dùng quá số đã nhập, cần kiểm kho)
+    min_stock  REAL    NOT NULL DEFAULT 0 CHECK (min_stock >= 0), -- dưới mức này thì báo "sắp hết"
+    created_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    updated_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+
+-- -----------------------------------------------------------------------------
+-- 12. RECIPE_ITEMS - Công thức: 1 phần món dùng bao nhiêu nguyên liệu
+--     Ví dụ: 1 ly Cà phê sữa đá = 25 g cà phê bột + 30 ml sữa đặc.
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS recipe_items (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    product_id    INTEGER NOT NULL
+                  REFERENCES products (id) ON DELETE CASCADE,     -- xóa món thì xóa luôn công thức
+    ingredient_id INTEGER NOT NULL
+                  REFERENCES ingredients (id) ON DELETE RESTRICT, -- nguyên liệu đang có trong công thức thì không xóa được
+    quantity      REAL    NOT NULL CHECK (quantity > 0),          -- lượng dùng cho 1 phần
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    updated_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    UNIQUE (product_id, ingredient_id)
+);
+CREATE INDEX IF NOT EXISTS idx_recipe_product ON recipe_items (product_id);
+
+
+-- -----------------------------------------------------------------------------
+-- 13. STOCK_MOVEMENTS - Lịch sử xuất / nhập kho (mỗi lần tồn kho thay đổi là 1 dòng)
+--     SALE: trừ khi pha xong món (gắn order_item_id -> mỗi món chỉ bị trừ 1 lần)
+--     IMPORT: nhập hàng · ADJUST: kiểm kho (đếm thực tế, ghi chênh lệch: hao hụt, đổ vỡ...)
+--     Lượng dùng 7 ngày gần nhất (SALE) là cơ sở để Trợ lý AI gợi ý lượng cần nhập.
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS stock_movements (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    ingredient_id INTEGER NOT NULL
+                  REFERENCES ingredients (id) ON DELETE CASCADE,
+    change_qty    REAL    NOT NULL,                     -- âm = xuất, dương = nhập
+    reason        TEXT    NOT NULL CHECK (reason IN ('SALE', 'IMPORT', 'ADJUST')),
+    order_item_id INTEGER
+                  REFERENCES order_items (id) ON DELETE SET NULL, -- món đã làm (với SALE)
+    order_code    TEXT,                                 -- mã đơn (giữ lại để xem lịch sử)
+    note          TEXT,
+    created_by    INTEGER
+                  REFERENCES users (id) ON DELETE SET NULL,
+    stock_after   REAL    NOT NULL,                     -- tồn kho ngay sau lần thay đổi này
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    updated_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_stock_ingredient ON stock_movements (ingredient_id, id);
+CREATE INDEX IF NOT EXISTS idx_stock_order_item ON stock_movements (order_item_id);

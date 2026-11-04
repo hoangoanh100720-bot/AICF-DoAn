@@ -34,7 +34,8 @@ import java.util.UUID;
  * <ol>
  *   <li>Nhân viên chạm vào bàn trống trên sơ đồ bàn -> chọn món -> {@link #create} (bill ở trạng thái NEW).</li>
  *   <li>Khách gọi thêm -> {@link #addItems}; gọi nhầm -> {@link #removeItem} (chỉ khi món chưa pha).</li>
- *   <li>Pha chế bấm Bắt đầu / Xong, phục vụ bấm Đã mang ra -> {@link #updateStatus}.</li>
+ *   <li>Pha chế bấm Bắt đầu / Xong, phục vụ bấm Đã mang ra -> {@link #updateStatus}. Bấm Xong thì kho tự trừ nguyên liệu
+ *       theo công thức ({@link InventoryService#deductForReadyOrder}).</li>
  *   <li>Thu tiền -> {@link #pay}. Đã phục vụ + đã thu tiền = HOÀN TẤT, bàn trống trở lại.</li>
  * </ol>
  *
@@ -60,14 +61,16 @@ public class OrderService {
     private final DiningTableRepository tables;
     private final UserRepository users;
     private final NotificationService notifications;
+    private final InventoryService inventory;
 
     public OrderService(OrderRepository orders, ProductRepository products, DiningTableRepository tables,
-                        UserRepository users, NotificationService notifications) {
+                        UserRepository users, NotificationService notifications, InventoryService inventory) {
         this.orders = orders;
         this.products = products;
         this.tables = tables;
         this.users = users;
         this.notifications = notifications;
+        this.inventory = inventory;
     }
 
     /**
@@ -189,6 +192,9 @@ public class OrderService {
         }
         o.setStatus(target);
         completeIfDone(o);
+        if (target == OrderStatus.READY) {
+            inventory.deductForReadyOrder(o, me);   // pha xong -> trừ kho theo công thức (mỗi món 1 lần)
+        }
 
         if (target == OrderStatus.READY && !o.getCreatedBy().getId().equals(me.id())) {
             notifications.notifyUsers(List.of(o.getCreatedBy().getId()), where(o) + " đã xong",

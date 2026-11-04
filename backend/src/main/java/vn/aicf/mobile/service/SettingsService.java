@@ -25,6 +25,11 @@ public class SettingsService {
     public static final String AI_GEMINI_MODEL = "ai.gemini_model";
     public static final String AI_CLAUDE_KEY = "ai.claude_api_key";
     public static final String AI_CLAUDE_MODEL = "ai.claude_model";
+    // Tài khoản nhận tiền chuyển khoản (mã VietQR in trên màn Thanh toán)
+    public static final String BANK_BIN = "bank.bin";
+    public static final String BANK_NAME = "bank.name";
+    public static final String BANK_ACCOUNT = "bank.account";
+    public static final String BANK_HOLDER = "bank.holder";
 
     private final AppSettingRepository repository;
 
