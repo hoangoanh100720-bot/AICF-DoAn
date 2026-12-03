@@ -6,7 +6,7 @@
    Đổi nội dung file trong danh sách cache -> tăng CACHE_VERSION để người dùng nhận bản mới.
    ============================================================================= */
 
-const CACHE_VERSION = 'aicf-ban-hang-v7';   // v7: SePay tự xác nhận chuyển khoản; v6: size / topping; v5: trạng thái từng món, chống gửi trùng, hủy đơn có lý do
+const CACHE_VERSION = 'aicf-ban-hang-v8';   // v8: nhắc nối SePay dưới mã QR; v7: SePay tự xác nhận chuyển khoản; v6: size / topping; v5: trạng thái từng món, chống gửi trùng, hủy đơn có lý do
 
 /** Các file "vỏ app" tải sẵn ngay khi cài service worker. */
 const APP_SHELL = [

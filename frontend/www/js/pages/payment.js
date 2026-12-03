@@ -68,7 +68,11 @@ const METHODS = [
         try {
           const r = await orderRepo.sepayCheck(order.id);
           if (r.paid) { ctx.onPaid(r.order); return; }
-          if (!r.autoConfirm) { status.textContent = ''; return; }   // chưa nối SePay: nhân viên tự xác nhận
+          if (!r.autoConfirm) {   // chưa nối SePay: nhắc cách bật, nhân viên vẫn tự xác nhận như cũ
+            status.className = 'st-sepay info';
+            status.textContent = 'Chưa nối SePay – chủ quán vào Cài đặt quán → SePay để app tự báo khi tiền về.';
+            return;
+          }
           status.className = 'st-sepay wait';
           status.textContent = r.message;
         } catch (e) {
@@ -101,6 +105,7 @@ const METHODS = [
             loaded = false;
             mount(box, h('p', { class: 'note' }, e.message),
               h('p', { class: 'note' }, 'Vẫn thu được: khách chuyển khoản thủ công, kiểm tra tiền về rồi bấm xác nhận.'));
+            poll();   // chưa có mã QR vẫn báo trạng thái SePay (khách ghi đúng mã đơn thì SePay vẫn tự xác nhận)
           }
         },
         body: () => ({ method: 'BANK_TRANSFER', amountReceived: null }),

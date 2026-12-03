@@ -19,3 +19,6 @@ frontend/tests/ket-qua-kho/
 
 # Backend build bằng Gradle khi mở trong Android Studio (backend/build-android-studio.gradle)
 backend/build/
+
+# File khóa tạm của Word / Excel khi đang mở tài liệu
+~$*
