@@ -15,6 +15,11 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import vn.aicf.mobile.service.firebase.FirebaseService;
 
+import com.sun.net.httpserver.HttpServer;
+import vn.aicf.mobile.service.SePayService;
+
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -59,7 +64,22 @@ class ApiFlowTest {
         r.add("app.frontend-dir", () -> "");
         r.add("app.ai.gemini-api-key", () -> "");   // test luôn dùng chế độ cơ bản, không gọi AI thật
         r.add("app.ai.claude-api-key", () -> "");
+        // "SePay giả" chạy trong test: trả danh sách giao dịch sePayBody, chỉ nhận API Token "tok-ok"
+        HttpServer fake = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        fake.createContext("/userapi/transactions/list", ex -> {
+            boolean ok = "Bearer tok-ok".equals(ex.getRequestHeaders().getFirst("Authorization"));
+            byte[] out = (ok ? sePayBody : "{\"status\":401,\"error\":\"unauthorized\"}").getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().add("Content-Type", "application/json");
+            ex.sendResponseHeaders(ok ? 200 : 401, out.length);
+            ex.getResponseBody().write(out);
+            ex.close();
+        });
+        fake.start();
+        r.add("app.sepay.api-url", () -> "http://127.0.0.1:" + fake.getAddress().getPort() + "/userapi/transactions/list");
     }
+
+    /** Dữ liệu "SePay giả" trả về (đổi trong bài kiểm thử SePay). */
+    private static volatile String sePayBody = "{\"status\":200,\"transactions\":[]}";
 
     // ---------- tiện ích ----------
 
@@ -174,13 +194,114 @@ class ApiFlowTest {
         JsonNode done = read(auth(patch("/api/orders/" + id + "/status"), staff).content("{\"status\":\"SERVED\"}"), 200);
         assertThat(done.path("status").asText()).isEqualTo("COMPLETED");
 
-        // Đơn chưa pha: nhân viên hủy được; đơn đang pha: chỉ quản lý hủy được
+        // Đơn chưa pha: nhân viên hủy được, nhưng BẮT BUỘC ghi lý do (bỏ trống / toàn dấu cách -> 400)
         long a = read(auth(post("/api/orders"), staff).content("{\"orderType\":\"TAKEAWAY\",\"items\":[{\"productId\":6,\"quantity\":1}]}"), 201).path("id").asLong();
-        read(auth(patch("/api/orders/" + a + "/status"), staff).content("{\"status\":\"CANCELLED\",\"cancelReason\":\"Khách đổi ý\"}"), 200);
+        read(auth(patch("/api/orders/" + a + "/status"), staff).content("{\"status\":\"CANCELLED\"}"), 400);
+        read(auth(patch("/api/orders/" + a + "/status"), staff).content("{\"status\":\"CANCELLED\",\"cancelReason\":\"   \"}"), 400);
+        JsonNode cancelled = read(auth(patch("/api/orders/" + a + "/status"), staff)
+                .content("{\"status\":\"CANCELLED\",\"cancelReason\":\" Khách đổi ý \"}"), 200);
+        assertThat(cancelled.path("cancelReason").asText()).isEqualTo("Khách đổi ý");
+        // Đơn đang pha: chỉ quản lý hủy được (cũng phải có lý do)
         long b = read(auth(post("/api/orders"), staff).content("{\"orderType\":\"TAKEAWAY\",\"items\":[{\"productId\":6,\"quantity\":1}]}"), 201).path("id").asLong();
         read(auth(patch("/api/orders/" + b + "/status"), staff).content("{\"status\":\"PREPARING\"}"), 200);
-        JsonNode c = read(auth(patch("/api/orders/" + b + "/status"), login("quanly", "quanly123")).content("{\"status\":\"CANCELLED\"}"), 200);
-        assertThat(c.path("cancelReason").asText()).contains("Quản lý ca");
+        read(auth(patch("/api/orders/" + b + "/status"), staff).content("{\"status\":\"CANCELLED\",\"cancelReason\":\"Khách chờ lâu\"}"), 403);
+        String manager = login("quanly", "quanly123");
+        read(auth(patch("/api/orders/" + b + "/status"), manager).content("{\"status\":\"CANCELLED\"}"), 400);
+        JsonNode c = read(auth(patch("/api/orders/" + b + "/status"), manager)
+                .content("{\"status\":\"CANCELLED\",\"cancelReason\":\"Khách bỏ về\"}"), 200);
+        assertThat(c.path("cancelReason").asText()).isEqualTo("Khách bỏ về");
+    }
+
+    /** Trạng thái (stage) của món có tên productName trong bill. */
+    private static String stageOf(JsonNode order, String productName) {
+        for (JsonNode i : order.path("items")) {
+            if (i.path("productName").asText().equals(productName)) {
+                return i.path("stage").asText();
+            }
+        }
+        throw new AssertionError("Bill không có món " + productName);
+    }
+
+    /** Id dòng món có tên productName trong bill. */
+    private static long itemIdOf(JsonNode order, String productName) {
+        for (JsonNode i : order.path("items")) {
+            if (i.path("productName").asText().equals(productName)) {
+                return i.path("id").asLong();
+            }
+        }
+        throw new AssertionError("Bill không có món " + productName);
+    }
+
+    @Test
+    void addMoreAfterServedKeepsEachItemStage() throws Exception {
+        String staff = login("nhanvien", "nhanvien123");
+        // Bàn 2: 2 Cà phê sữa đá -> pha xong -> mang ra
+        long id = read(auth(post("/api/orders"), staff).content(
+                "{\"orderType\":\"DINE_IN\",\"tableId\":2,\"items\":[{\"productId\":1,\"quantity\":2}]}"), 201).path("id").asLong();
+        moveTo(staff, id, "PREPARING");
+        JsonNode ready = read(auth(patch("/api/orders/" + id + "/status"), staff).content("{\"status\":\"READY\"}"), 200);
+        assertThat(stageOf(ready, "Cà phê sữa đá")).isEqualTo("READY");
+        assertThat(ready.path("items").get(0).path("madeAt").isNull()).isFalse();
+        moveTo(staff, id, "SERVED");
+
+        // Khách gọi thêm 1 Trà đào: cả bill về "Chờ pha" nhưng 2 ly cà phê VẪN là "Đã mang ra"
+        JsonNode more = read(auth(post("/api/orders/" + id + "/items"), staff).content("{\"items\":[{\"productId\":6,\"quantity\":1}]}"), 200);
+        assertThat(more.path("status").asText()).isEqualTo("NEW");
+        assertThat(stageOf(more, "Cà phê sữa đá")).isEqualTo("SERVED");
+        assertThat(stageOf(more, "Trà đào cam sả")).isEqualTo("PENDING");
+
+        // Món đã mang ra: không ai bớt được; nhân viên không hủy được cả bill (kể cả có lý do)
+        read(auth(delete("/api/orders/" + id + "/items/" + itemIdOf(more, "Cà phê sữa đá")), staff), 409);
+        read(auth(patch("/api/orders/" + id + "/status"), staff).content("{\"status\":\"CANCELLED\",\"cancelReason\":\"Khách đổi ý\"}"), 403);
+
+        // Bớt món gọi thêm (chưa pha) được; bớt xong không còn gì để pha -> bill về lại "Đã phục vụ"
+        JsonNode less = read(auth(delete("/api/orders/" + id + "/items/" + itemIdOf(more, "Trà đào cam sả")), staff), 200);
+        assertThat(less.path("status").asText()).isEqualTo("SERVED");
+        assertThat(less.path("items").size()).isEqualTo(1);
+
+        // Gọi thêm lại -> quầy bấm Xong: chỉ món mới được ghi "xong", 2 ly cũ giữ "Đã mang ra"
+        read(auth(post("/api/orders/" + id + "/items"), staff).content("{\"items\":[{\"productId\":6,\"quantity\":1}]}"), 200);
+        JsonNode ready2 = read(auth(patch("/api/orders/" + id + "/status"), staff).content("{\"status\":\"READY\"}"), 200);
+        assertThat(stageOf(ready2, "Cà phê sữa đá")).isEqualTo("SERVED");
+        assertThat(stageOf(ready2, "Trà đào cam sả")).isEqualTo("READY");
+        JsonNode served = read(auth(patch("/api/orders/" + id + "/status"), staff).content("{\"status\":\"SERVED\"}"), 200);
+        assertThat(stageOf(served, "Trà đào cam sả")).isEqualTo("SERVED");
+
+        // Thu tiền theo tổng CŨ (màn Thu tiền mở trước khi gọi thêm) -> 409; đúng tổng -> hoàn tất
+        long total = served.path("totalAmount").asLong();
+        assertThat(total).isEqualTo(2 * 29000 + 39000);
+        read(auth(post("/api/orders/" + id + "/pay"), staff).content("{\"paymentMethod\":\"BANK_TRANSFER\",\"expectedTotal\":58000}"), 409);
+        assertThat(read(auth(get("/api/orders/" + id), staff), 200).path("paid").asBoolean()).isFalse();
+        JsonNode paid = read(auth(post("/api/orders/" + id + "/pay"), staff)
+                .content("{\"paymentMethod\":\"BANK_TRANSFER\",\"expectedTotal\":" + total + "}"), 200);
+        assertThat(paid.path("status").asText()).isEqualTo("COMPLETED");
+    }
+
+    @Test
+    void sameRequestIdIsSavedOnlyOnce() throws Exception {
+        String staff = login("nhanvien", "nhanvien123");
+        // Mang đi: mạng chậm, app gửi lại cùng mã -> vẫn 1 bill
+        String body = "{\"orderType\":\"TAKEAWAY\",\"requestId\":\"phieu-mang-di-1\",\"items\":[{\"productId\":2,\"quantity\":1}]}";
+        long first = read(auth(post("/api/orders"), staff).content(body), 201).path("id").asLong();
+        long again = read(auth(post("/api/orders"), staff).content(body), 201).path("id").asLong();
+        assertThat(again).isEqualTo(first);
+
+        // Tại bàn: lần gửi lại nhận đúng bill vừa mở, KHÔNG bị báo "bàn đang có bill"
+        String table = "{\"orderType\":\"DINE_IN\",\"tableId\":3,\"requestId\":\"phieu-ban-3\",\"items\":[{\"productId\":1,\"quantity\":1}]}";
+        long t1 = read(auth(post("/api/orders"), staff).content(table), 201).path("id").asLong();
+        assertThat(read(auth(post("/api/orders"), staff).content(table), 201).path("id").asLong()).isEqualTo(t1);
+        // Mã khác (phiếu mới) cho bàn đang có bill -> vẫn 409 như cũ
+        read(auth(post("/api/orders"), staff).content(table.replace("phieu-ban-3", "phieu-khac")), 409);
+
+        // Gọi thêm 2 lần cùng mã -> chỉ thêm 1 lần
+        String add = "{\"requestId\":\"goi-them-1\",\"items\":[{\"productId\":3,\"quantity\":2}]}";
+        assertThat(read(auth(post("/api/orders/" + t1 + "/items"), staff).content(add), 200).path("itemCount").asInt()).isEqualTo(3);
+        assertThat(read(auth(post("/api/orders/" + t1 + "/items"), staff).content(add), 200).path("itemCount").asInt()).isEqualTo(3);
+        // Không gửi mã (Swagger / app cũ) thì vẫn thêm bình thường
+        assertThat(read(auth(post("/api/orders/" + t1 + "/items"), staff).content("{\"items\":[{\"productId\":3,\"quantity\":1}]}"), 200)
+                .path("itemCount").asInt()).isEqualTo(4);
+        // Mã quá dài -> 400
+        read(auth(post("/api/orders"), staff).content(body.replace("phieu-mang-di-1", "x".repeat(65))), 400);
     }
 
     @Test
@@ -296,6 +417,16 @@ class ApiFlowTest {
         assertThat(linked.path("user").path("id").asLong()).isEqualTo(minhId);
         assertThat(linked.path("user").path("role").asText()).isEqualTo("MANAGER");
 
+        // Chủ quán gõ email có chữ HOA -> vẫn lưu chữ thường, đăng nhập Firebase khớp đúng tài khoản (không bị 403)
+        long hoaId = read(auth(post("/api/users"), owner).content("""
+                {"username":"hoa","password":"hoa123","fullName":"Lê Hoa","role":"MANAGER","email":"Hoa@Quan.VN"}
+                """), 201).path("id").asLong();
+        firebaseToken("tok-hoa", "uid-hoa", "hoa@quan.vn");
+        JsonNode hoa = read(post("/api/auth/firebase").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"idToken\":\"tok-hoa\"}"), 200);
+        assertThat(hoa.path("user").path("id").asLong()).isEqualTo(hoaId);
+        assertThat(hoa.path("user").path("email").asText()).isEqualTo("hoa@quan.vn");
+
         // Chủ quán nhận thông báo có người tự đăng ký
         JsonNode inbox = read(auth(get("/api/notifications"), owner), 200);
         boolean notified = false;
@@ -360,6 +491,15 @@ class ApiFlowTest {
         read(auth(put("/api/ingredients/" + coffeeId), manager).content("{\"name\":\"Cà phê bột\",\"unit\":\"g\",\"stock\":1,\"minStock\":800}"), 200);
         assertThat(ingredient(staff, "Cà phê bột").path("stock").asDouble()).isEqualTo(2500);
         read(auth(delete("/api/ingredients/" + coffeeId), manager), 409);
+        // Nguyên liệu đã có lịch sử kho (đã nhập hàng) -> không xóa được, lịch sử còn nguyên; chưa có lịch sử thì xóa được
+        long used = read(auth(post("/api/ingredients"), manager).content("{\"name\":\"Bột thử\",\"unit\":\"g\",\"minStock\":0}"), 201)
+                .path("id").asLong();
+        read(auth(post("/api/ingredients/" + used + "/import"), manager).content("{\"quantity\":100}"), 200);
+        read(auth(delete("/api/ingredients/" + used), manager), 409);
+        assertThat(read(auth(get("/api/ingredients/movements"), manager).param("ingredientId", String.valueOf(used)), 200).size()).isEqualTo(1);
+        long unused = read(auth(post("/api/ingredients"), manager).content("{\"name\":\"Bột thử 2\",\"unit\":\"g\",\"minStock\":0}"), 201)
+                .path("id").asLong();
+        read(auth(delete("/api/ingredients/" + unused), manager), 204);
 
         // Xuống dưới ngưỡng -> quản lý nhận thông báo "Nguyên liệu sắp hết"
         JsonNode milk = ingredient(staff, "Sữa đặc");
@@ -434,14 +574,153 @@ class ApiFlowTest {
     }
 
     @Test
-    void swaggerListsAll62Apis() throws Exception {
+    void sePayConfirmsBankTransferAutomatically() throws Exception {
+        // Đối chiếu nội dung chuyển khoản với mã đơn: ngân hàng thêm chữ, bỏ dấu "-", nhưng không khớp nhầm đơn số dài hơn
+        assertThat(SePayService.contentHasCode("MBVCB.123.DH202612030007.CT tu NGUYEN VAN A", "DH20261203-0007")).isTrue();
+        assertThat(SePayService.contentHasCode("dh20261203-0007 103000", "DH20261203-0007")).isTrue();
+        assertThat(SePayService.contentHasCode("DH2026120310007", "DH20261203-1000")).isFalse();
+        assertThat(SePayService.contentHasCode("chuyen tien", "DH20261203-0007")).isFalse();
+
+        String owner = login("chu", "chu123");
+        String staff = login("nhanvien", "nhanvien123");
+        long id = takeaway(staff, 4, 1);   // 1 Latte = 45.000 đ
+        String code = read(auth(get("/api/orders/" + id), staff), 200).path("code").asText();
+        String hook = "/api/payments/sepay/webhook";
+        java.util.function.BiFunction<Long, Long, String> tx = (txId, amount) -> "{\"id\":" + txId
+                + ",\"gateway\":\"Vietcombank\",\"transferType\":\"in\",\"transferAmount\":" + amount
+                + ",\"content\":\"MBVCB.88 " + code.replace("-", "") + " CT tu NGUYEN VAN A\",\"referenceCode\":\"FT1\"}";
+
+        // Chưa cài khóa webhook -> 403; chỉ chủ quán cài được; sai khóa -> 401
+        mvc.perform(post(hook).contentType(MediaType.APPLICATION_JSON).header("Authorization", "Apikey abc").content(tx.apply(1L, 45000L)))
+                .andExpect(status().isForbidden());
+        read(auth(put("/api/settings/sepay"), staff).content("{\"webhookKey\":\"khoa-bi-mat-123\"}"), 403);
+        JsonNode st = read(auth(put("/api/settings/sepay"), owner).content("{\"webhookKey\":\"khoa-bi-mat-123\"}"), 200);
+        assertThat(st.path("webhookKeySet").asBoolean()).isTrue();
+        assertThat(st.path("apiTokenSet").asBoolean()).isFalse();
+        mvc.perform(post(hook).contentType(MediaType.APPLICATION_JSON).header("Authorization", "Apikey sai").content(tx.apply(1L, 45000L)))
+                .andExpect(status().isUnauthorized());
+
+        // Chuyển THIẾU: SePay vẫn nhận success, bill chưa thu
+        mvc.perform(post(hook).contentType(MediaType.APPLICATION_JSON).header("Authorization", "Apikey khoa-bi-mat-123")
+                .content(tx.apply(9001L, 40000L))).andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true));
+        JsonNode check = read(auth(post("/api/payments/sepay/check/" + id), staff), 200);
+        assertThat(check.path("paid").asBoolean()).isFalse();
+        assertThat(check.path("autoConfirm").asBoolean()).isTrue();
+        // Chuyển ĐỦ -> tự ghi đã thu bằng Chuyển khoản; SePay gửi lại cùng giao dịch cũng không sao
+        for (int i = 0; i < 2; i++) {
+            mvc.perform(post(hook).contentType(MediaType.APPLICATION_JSON).header("Authorization", "Apikey khoa-bi-mat-123")
+                    .content(tx.apply(9002L, 45000L))).andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true));
+        }
+        JsonNode paid = read(auth(get("/api/orders/" + id), staff), 200);
+        assertThat(paid.path("paid").asBoolean()).isTrue();
+        assertThat(paid.path("paymentMethod").asText()).isEqualTo("BANK_TRANSFER");
+        assertThat(read(auth(post("/api/payments/sepay/check/" + id), staff), 200).path("paid").asBoolean()).isTrue();
+
+        // Cách 1 - API Token: token sai bị từ chối khi lưu; đúng thì app hỏi -> máy chủ hỏi SePay -> tự ghi đã thu
+        read(auth(put("/api/settings/sepay"), owner).content("{\"apiToken\":\"tok-sai\"}"), 400);
+        long id2 = takeaway(staff, 4, 2);   // 90.000 đ
+        String code2 = read(auth(get("/api/orders/" + id2), staff), 200).path("code").asText();
+        sePayBody = "{\"status\":200,\"messages\":{\"success\":true},\"transactions\":[{\"id\":\"77001\",\"amount_in\":\"90000.00\","
+                + "\"amount_out\":\"0.00\",\"transaction_content\":\"" + code2 + " chuyen khoan\",\"reference_number\":\"FT2\"}]}";
+        assertThat(read(auth(put("/api/settings/sepay"), owner).content("{\"apiToken\":\"tok-ok\"}"), 200)
+                .path("apiTokenSet").asBoolean()).isTrue();
+        JsonNode polled = read(auth(post("/api/payments/sepay/check/" + id2), staff), 200);
+        assertThat(polled.path("paid").asBoolean()).isTrue();
+        assertThat(polled.path("order").path("paymentMethod").asText()).isEqualTo("BANK_TRANSFER");
+
+        // Tắt SePay
+        JsonNode off = read(auth(put("/api/settings/sepay"), owner).content("{\"clear\":true}"), 200);
+        assertThat(off.path("apiTokenSet").asBoolean()).isFalse();
+        assertThat(off.path("webhookKeySet").asBoolean()).isFalse();
+        sePayBody = "{\"status\":200,\"transactions\":[]}";
+    }
+
+    /** Id tùy chọn có tên name trong danh sách GET /api/product-options. */
+    private static long optionId(JsonNode list, String name) {
+        for (JsonNode o : list) {
+            if (o.path("name").asText().equals(name)) {
+                return o.path("id").asLong();
+            }
+        }
+        throw new AssertionError("Không có tùy chọn " + name);
+    }
+
+    @Test
+    void toppingsArePricedCheckedAndDeducted() throws Exception {
+        String staff = login("nhanvien", "nhanvien123");
+        String manager = login("quanly", "quanly123");
+        // Tùy chọn mẫu của Trà & Trà sữa (danh mục 2): Size M / L (chọn 1) + Topping; không lẫn tùy chọn của Cà phê
+        JsonNode tea = read(auth(get("/api/product-options"), staff).param("categoryId", "2"), 200);
+        long sizeM = optionId(tea, "Size M");
+        long sizeL = optionId(tea, "Size L");
+        long pearl = optionId(tea, "Trân châu đường đen");
+        assertThat(tea.toString()).doesNotContain("Thêm shot cà phê");
+        long shot = optionId(read(auth(get("/api/product-options"), staff).param("categoryId", "1"), 200), "Thêm shot cà phê");
+
+        // 2 Trà sữa trân châu (35.000) + Size L (8.000) + trân châu (8.000) = 51.000 / ly -> 102.000; giá do máy chủ tính
+        double pearl0 = ingredient(staff, "Trân châu đường đen").path("stock").asDouble();
+        String item = "{\"orderType\":\"TAKEAWAY\",\"items\":[{\"productId\":7,\"quantity\":2,\"optionIds\":[%s]}]}";
+        JsonNode o = read(auth(post("/api/orders"), staff).content(item.formatted(pearl + "," + sizeL)), 201);
+        JsonNode line = o.path("items").get(0);
+        assertThat(line.path("optionsText").asText()).isEqualTo("Size L, Trân châu đường đen");
+        assertThat(line.path("optionsPrice").asLong()).isEqualTo(16000);
+        assertThat(line.path("unitPrice").asLong()).isEqualTo(35000);
+        assertThat(line.path("lineTotal").asLong()).isEqualTo(102000);
+        assertThat(o.path("totalAmount").asLong()).isEqualTo(102000);
+
+        // Nhóm "chọn 1" mà chọn 2 size -> 400; tùy chọn của Cà phê gắn vào Trà sữa -> 400; tùy chọn không tồn tại -> 400
+        read(auth(post("/api/orders"), staff).content(item.formatted(sizeM + "," + sizeL)), 400);
+        read(auth(post("/api/orders"), staff).content(item.formatted(String.valueOf(shot))), 400);
+        read(auth(post("/api/orders"), staff).content(item.formatted("999999")), 400);
+
+        // Quầy bấm Xong: trừ trân châu của công thức (50 g x 2) VÀ của topping (30 g x 2)
+        moveTo(staff, o.path("id").asLong(), "READY");
+        assertThat(ingredient(staff, "Trân châu đường đen").path("stock").asDouble()).isEqualTo(pearl0 - 100 - 60);
+
+        // Nhân viên không sửa được tùy chọn; quản lý tắt "Đang bán" -> app thấy soldOut, gọi món kèm topping đó -> 409
+        JsonNode p = read(auth(get("/api/product-options/" + pearl), staff), 200);
+        String body = """
+                {"groupName":"Topping","name":"Trân châu đường đen","price":8000,"singleChoice":false,"categoryId":%d,
+                 "ingredientId":%d,"ingredientQty":30,"available":%s,"sortOrder":1}""";
+        read(auth(put("/api/product-options/" + pearl), staff)
+                .content(body.formatted(p.path("categoryId").asLong(), p.path("ingredientId").asLong(), "false")), 403);
+        JsonNode off = read(auth(put("/api/product-options/" + pearl), manager)
+                .content(body.formatted(p.path("categoryId").asLong(), p.path("ingredientId").asLong(), "false")), 200);
+        assertThat(off.path("soldOut").asBoolean()).isTrue();
+        read(auth(post("/api/orders"), staff).content(item.formatted(String.valueOf(pearl))), 409);
+        read(auth(put("/api/product-options/" + pearl), manager)
+                .content(body.formatted(p.path("categoryId").asLong(), p.path("ingredientId").asLong(), "true")), 200);
+
+        // Kho không đủ 1 phần -> tự hiện "hết" dù đang bán; thiếu lượng nguyên liệu -> 400; trùng tên trong nhóm -> 409
+        long jelly = read(auth(post("/api/ingredients"), manager).content("{\"name\":\"Thạch thử\",\"unit\":\"g\",\"stock\":10,\"minStock\":0}"), 201)
+                .path("id").asLong();
+        String newOpt = "{\"groupName\":\"Topping\",\"name\":\"Thạch thử\",\"price\":5000,\"categoryId\":2,\"ingredientId\":" + jelly
+                + "%s,\"available\":true}";
+        read(auth(post("/api/product-options"), manager).content(newOpt.formatted("")), 400);
+        JsonNode jellyOpt = read(auth(post("/api/product-options"), manager).content(newOpt.formatted(",\"ingredientQty\":30")), 201);
+        assertThat(jellyOpt.path("soldOut").asBoolean()).isTrue();
+        read(auth(post("/api/product-options"), manager).content(newOpt.formatted(",\"ingredientQty\":30")), 409);
+        // Nguyên liệu đang được tùy chọn trừ kho -> không xóa được; tùy chọn chưa vào đơn nào thì xóa được
+        read(auth(delete("/api/ingredients/" + jelly), manager), 409);
+        read(auth(delete("/api/product-options/" + jellyOpt.path("id").asLong()), manager), 204);
+        read(auth(delete("/api/ingredients/" + jelly), manager), 204);
+        // Tùy chọn đã có trong đơn -> không xóa (giữ đúng bill cũ), chỉ tắt "Đang bán"
+        read(auth(delete("/api/product-options/" + sizeL), manager), 409);
+
+        // Trợ lý AI (chế độ cơ bản) trả lời về topping
+        JsonNode chat = read(auth(post("/api/chat"), staff).content("{\"message\":\"Có topping gì?\"}"), 200);
+        assertThat(chat.path("reply").asText()).contains("Trân châu đường đen").contains("Size L");
+    }
+
+    @Test
+    void swaggerListsAll71Apis() throws Exception {
         JsonNode doc = read(get("/v3/api-docs"), 200);
         int ops = 0;
         for (JsonNode path : doc.path("paths")) {
             ops += path.size();
         }
-        assertThat(ops).isEqualTo(62);
-        assertThat(doc.path("tags").size()).isEqualTo(11);
+        assertThat(ops).isEqualTo(71);   // 62 + 5 API tùy chọn món (size, topping) + 4 API SePay
+        assertThat(doc.path("tags").size()).isEqualTo(13);
         JsonNode list = doc.path("paths").path("/api/products").path("get");
         assertThat(list.path("summary").asText()).isEqualTo("Lấy danh sách món");
         assertThat(list.path("parameters").size()).isEqualTo(3);

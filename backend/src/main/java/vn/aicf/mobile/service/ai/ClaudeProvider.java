@@ -44,7 +44,7 @@ public class ClaudeProvider extends AbstractLlmProvider {
 
     private static final long MAX_TOKENS = 16_000L;
     /** Các model hỗ trợ "server-side fallback": bị bộ lọc an toàn từ chối thì máy chủ Anthropic tự thử model dự phòng. */
-    private static final Set<String> FALLBACK_MODELS = Set.of("claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-fable-5-1");
+    private static final Set<String> FALLBACK_MODELS = Set.of("claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-fable-5-2", "claude-fable-5-1");
 
     /** Client SDK tạo lại khi Admin đổi khóa API. */
     private AnthropicClient client;

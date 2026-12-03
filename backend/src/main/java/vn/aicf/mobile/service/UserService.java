@@ -48,7 +48,7 @@ public class UserService {
     @Transactional
     public UserResponse updateProfile(AuthUser me, UpdateProfileRequest r) {
         User u = get(me.id());
-        String email = AuthService.blankToNull(r.email());
+        String email = normalizeEmail(r.email());
         if (email != null && !email.equalsIgnoreCase(u.getEmail()) && users.existsByEmail(email)) {
             throw ApiException.conflict("Email đã được dùng cho tài khoản khác");
         }
@@ -83,7 +83,7 @@ public class UserService {
     public UserResponse create(AuthUser me, CreateUserRequest r) {
         requireCanAssign(me, r.role());
         String username = r.username().trim().toLowerCase(Locale.ROOT);
-        String email = AuthService.blankToNull(r.email());
+        String email = normalizeEmail(r.email());
         if (users.existsByUsername(username)) {
             throw ApiException.conflict("Tên đăng nhập \"" + username + "\" đã có người dùng");
         }
@@ -128,6 +128,16 @@ public class UserService {
         if (!me.isOwner() && role != Role.STAFF) {
             throw ApiException.forbidden("Quản lý chỉ được quản lý tài khoản nhân viên bán hàng");
         }
+    }
+
+    /**
+     * Email lưu CHỮ THƯỜNG: đăng nhập / đăng ký Firebase tìm tài khoản theo email chữ thường (AuthService),
+     * còn so sánh "=" và UNIQUE của SQLite phân biệt hoa thường. Lưu "Lan@Gmail.com" thì người đó không đăng nhập
+     * được bằng Firebase, và bấm Đăng ký sẽ sinh thêm 1 tài khoản Nhân viên trùng email.
+     */
+    private static String normalizeEmail(String email) {
+        String e = AuthService.blankToNull(email);
+        return e == null ? null : e.toLowerCase(Locale.ROOT);
     }
 
     private User get(Long id) {

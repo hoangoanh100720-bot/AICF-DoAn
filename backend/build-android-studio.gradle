@@ -1,0 +1,73 @@
+// =============================================================================
+// BACKEND TRONG ANDROID STUDIO
+// -----------------------------------------------------------------------------
+// File này CHỈ để mở được backend ngay trong Android Studio (mở thư mục frontend/android):
+//   - cây thư mục có module "backend": đọc / sửa code Java Spring, Ctrl+Click nhảy tới lớp, gợi ý code như thường
+//   - ô chọn cấu hình chạy (cạnh nút Run ▶) có "1. Chạy Backend (Spring Boot)" -> máy chủ chạy ở http://localhost:8090
+//
+// Build chính của backend VẪN LÀ MAVEN (pom.xml, run.cmd). Thêm / đổi thư viện thì sửa CẢ pom.xml lẫn file này
+// (cùng phiên bản). Phiên bản Spring lấy từ BOM spring-boot-dependencies = đúng bản <parent> trong pom.xml.
+// Khai báo module: frontend/android/settings.gradle.
+// =============================================================================
+
+apply plugin: 'java'
+
+def springBootVersion = '3.5.16'   // = <parent> spring-boot-starter-parent trong pom.xml
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    // enforcedPlatform: ép đúng phiên bản Spring Boot quản lý (giống <dependencyManagement> của Maven)
+    def boot = enforcedPlatform("org.springframework.boot:spring-boot-dependencies:${springBootVersion}")
+    implementation boot
+    annotationProcessor boot
+    testImplementation boot
+
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'org.springframework.boot:spring-boot-starter-security'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.xerial:sqlite-jdbc:3.53.4.0'
+    implementation 'org.hibernate.orm:hibernate-community-dialects'
+    implementation 'org.flywaydb:flyway-core'
+    implementation('com.google.firebase:firebase-admin:9.11.0') {
+        exclude group: 'commons-logging', module: 'commons-logging'
+    }
+    implementation 'com.anthropic:anthropic-java:2.72.0'
+    implementation 'io.jsonwebtoken:jjwt-api:0.12.7'
+    runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.7'
+    runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.12.7'
+    implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.17'
+    implementation 'com.google.zxing:core:3.5.3'
+    compileOnly 'org.projectlombok:lombok:1.18.42'
+    annotationProcessor 'org.projectlombok:lombok:1.18.42'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.springframework.security:spring-security-test'
+    testCompileOnly 'org.projectlombok:lombok:1.18.42'
+    testAnnotationProcessor 'org.projectlombok:lombok:1.18.42'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 21
+    options.encoding = 'UTF-8'
+    // Giữ tên tham số (Spring đọc @PathVariable Long id theo tên biến) - Maven parent của Spring Boot cũng bật cờ này
+    options.compilerArgs << '-parameters'
+}
+
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
+}
+
+// Chạy máy chủ (giống run.cmd): http://localhost:8090, Swagger http://localhost:8090/swagger-ui.html
+// Thư mục làm việc = backend/ -> dùng chung CSDL backend/data/aicf-ban-hang.db với run.cmd.
+// Chỉ chạy 1 trong 2 (Android Studio HOẶC run.cmd), không thì báo cổng 8090 đang bận.
+tasks.register('chayBackend', JavaExec) {
+    group = 'aicf'
+    description = 'Chạy REST API Spring Boot tại http://localhost:8090'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'vn.aicf.mobile.MobileBackendApplication'
+    workingDir = projectDir
+}

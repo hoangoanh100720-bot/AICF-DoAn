@@ -72,6 +72,16 @@
             <version>${hibernate.version}</version>
         </dependency>
 
+        <!-- ===== Flyway: nâng cấp cấu trúc CSDL theo từng bước (db/migration/V1__..., V2__...) =====
+             Mỗi lần đổi bảng = thêm 1 file V<số>__mô_tả.sql mới. Lúc khởi động, Flyway xem bảng
+             flyway_schema_history để biết CSDL đang ở bước nào và chạy nốt các bước còn thiếu,
+             nên máy đã có dữ liệu cũ vẫn được thêm cột mới mà không phải xóa file .db.
+             Phiên bản do Spring Boot quản lý; SQLite có sẵn trong flyway-core. -->
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-core</artifactId>
+        </dependency>
+
         <!-- ===== Firebase Admin SDK: xác thực ID token (đăng nhập Google) + gửi thông báo FCM ===== -->
         <dependency>
             <groupId>com.google.firebase</groupId>

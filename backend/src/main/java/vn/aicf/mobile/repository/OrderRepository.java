@@ -10,6 +10,7 @@ import vn.aicf.mobile.domain.PaymentMethod;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 /** Truy vấn bảng ORDERS (+ thống kê doanh thu). */
 public interface OrderRepository extends JpaRepository<CustomerOrder, Long> {
@@ -19,6 +20,9 @@ public interface OrderRepository extends JpaRepository<CustomerOrder, Long> {
 
     /** Bàn này đang có bill mở không (mỗi bàn chỉ 1 bill mở). */
     boolean existsByTableIdAndStatusIn(Long tableId, Collection<OrderStatus> statuses);
+
+    /** Bill đã mở bằng mã chống gửi trùng này (app gửi lại cùng 1 phiếu gọi món). */
+    Optional<CustomerOrder> findByRequestId(String requestId);
 
     /** Tất cả đơn trong khoảng [from, to), mới nhất trước. */
     List<CustomerOrder> findByCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByIdDesc(LocalDateTime from, LocalDateTime to);

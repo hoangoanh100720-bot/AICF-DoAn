@@ -72,6 +72,15 @@ button.st-card[disabled] { cursor: default; opacity: 1; }
 .st-qr-box { display: grid; justify-items: center; gap: 4px; text-align: center; }
 .st-qr { width: min(240px, 70vw); aspect-ratio: 1; background: #fff; border-radius: 14px; padding: 6px; border: 1px solid var(--line); }
 .st-qr-bank, .st-qr-info { margin: 4px 0 0; }
+/* Dòng trạng thái SePay dưới mã QR: "Đang chờ tiền về…" */
+.st-sepay { margin: 8px 0 0; text-align: center; font-weight: 600; font-size: .9rem; }
+.st-sepay:empty { display: none; }
+.st-sepay.wait { color: var(--muted, inherit); }
+.st-sepay.wait::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%;
+  background: var(--ok, #2e7d32); vertical-align: middle; animation: st-blink 1.2s ease-in-out infinite; }
+.st-sepay.bad { color: var(--bad, #c62828); }
+@keyframes st-blink { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .st-sepay.wait::before { animation: none; } }
 
 /* Kho nguyên liệu */
 .st-forecast { display: grid; gap: 8px; border-left: 4px solid var(--brand); }
@@ -95,3 +104,15 @@ button.st-card[disabled] { cursor: default; opacity: 1; }
 .st-alert.click { cursor: pointer; }
 .st-forecast .st-card-row { flex-wrap: wrap; justify-content: flex-start; column-gap: 8px; }
 .st-forecast .st-card-row strong { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Size / topping (tùy chọn món có giá) */
+.st-opts { color: var(--brand-strong); font-weight: 600; font-size: .88rem; margin: 2px 0 0; }
+.st-has-opts { padding: 0 4px; font-size: .75rem; color: var(--muted); }
+.st-opts-form { display: grid; gap: 14px; }
+.st-opt-group { border: 0; margin: 0; padding: 0; display: grid; gap: 0; }
+.st-opt-group legend { font-weight: 800; padding: 0 0 6px; }
+.st-opt-row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 4px 2px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.st-opt-row input { width: 22px; height: 22px; margin: 0; accent-color: var(--brand); flex: none; }
+.st-opt-price { font-weight: 700; color: var(--brand-strong); white-space: nowrap; }
+.st-opt-row.sold-out { opacity: .55; cursor: not-allowed; }
+.st-opt-row.sold-out .st-opt-price { color: var(--bad); }

@@ -17,9 +17,9 @@ import vn.aicf.mobile.repository.UserRepository;
  *   quanly   / quanly123    - MANAGER (quản lý)
  *   nhanvien / nhanvien123  - STAFF   (nhân viên bán hàng)
  * </pre>
- * Không đặt trong data.sql vì mật khẩu phải được băm BCrypt bằng Java.
+ * Không đặt trong file SQL dữ liệu mẫu vì mật khẩu phải được băm BCrypt bằng Java.
  * APP_SEED_DEMO=false: chỉ tạo tài khoản chủ quán (chủ quán tự tạo tài khoản cho nhân viên trong app).
- * Nhớ đổi mật khẩu khi dùng thật! (Danh mục, món, bàn mẫu nằm trong db/data.sql.)
+ * Nhớ đổi mật khẩu khi dùng thật! (Danh mục, món, bàn mẫu nằm trong db/migration/afterMigrate__du_lieu_mau.sql.)
  */
 @Slf4j
 @Component

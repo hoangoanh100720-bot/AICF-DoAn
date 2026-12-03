@@ -21,10 +21,11 @@ public interface OrderItemRepository extends JpaRepository<OrderItem, Long> {
      * "SELECT new ..." tạo thẳng đối tượng TopProduct từ kết quả GROUP BY (constructor expression của JPQL);
      * lớp lồng bên trong interface được viết là TênNgoài$TênTrong.
      * Pageable dùng để giới hạn số dòng (LIMIT), vd PageRequest.of(0, 5) = top 5.
+     * Tiền của món tính cả topping: (unitPrice + optionsPrice) x quantity.
      */
     @Query("""
             SELECT new vn.aicf.mobile.repository.OrderItemRepository$TopProduct(
-                     i.productName, SUM(i.quantity), SUM(i.unitPrice * i.quantity))
+                     i.productName, SUM(i.quantity), SUM((i.unitPrice + i.optionsPrice) * i.quantity))
             FROM OrderItem i JOIN i.order o
             WHERE o.paid = true AND o.status <> vn.aicf.mobile.domain.OrderStatus.CANCELLED
               AND o.paidAt >= :from AND o.paidAt < :to

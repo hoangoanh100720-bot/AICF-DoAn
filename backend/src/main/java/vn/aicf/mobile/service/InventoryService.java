@@ -11,10 +11,12 @@ import vn.aicf.mobile.domain.CustomerOrder;
 import vn.aicf.mobile.domain.Ingredient;
 import vn.aicf.mobile.domain.OrderItem;
 import vn.aicf.mobile.domain.Product;
+import vn.aicf.mobile.domain.ProductOption;
 import vn.aicf.mobile.domain.RecipeItem;
 import vn.aicf.mobile.domain.StockMovement;
 import vn.aicf.mobile.domain.StockMovement.Reason;
 import vn.aicf.mobile.repository.IngredientRepository;
+import vn.aicf.mobile.repository.ProductOptionRepository;
 import vn.aicf.mobile.repository.ProductRepository;
 import vn.aicf.mobile.repository.RecipeItemRepository;
 import vn.aicf.mobile.repository.StockMovementRepository;
@@ -46,7 +48,8 @@ import java.util.Set;
  *   <li>Chủ quán / quản lý khai báo nguyên liệu (CRUD - kế thừa {@link CrudService}) và công thức từng món
  *       ({@link #setRecipe}: 1 ly Cà phê sữa đá = 25 g cà phê + 30 ml sữa đặc).</li>
  *   <li>Quầy pha chế bấm "Xong" (đơn chuyển sang READY) -> {@link OrderService} gọi {@link #deductForReadyOrder}:
- *       trừ kho theo công thức x số lượng, mỗi món chỉ trừ 1 lần (ghi order_item_id vào lịch sử).</li>
+ *       trừ kho theo công thức x số lượng, cộng nguyên liệu của topping đã chọn (vd trân châu 30 g / phần),
+ *       mỗi món chỉ trừ 1 lần (ghi order_item_id vào lịch sử).</li>
  *   <li>Tồn kho xuống dưới ngưỡng -> thông báo cho chủ quán / quản lý (trong app + thông báo đẩy).</li>
  *   <li>{@link #forecast}: lượng dùng 7 ngày qua -> còn dùng được mấy ngày, nên nhập bao nhiêu.
  *       Trợ lý AI dùng hàm này (công cụ get_inventory) để trả lời "nên nhập hàng gì?".</li>
@@ -65,9 +68,11 @@ public class InventoryService extends CrudService<Ingredient, IngredientRequest,
     private final ProductRepository products;
     private final UserRepository users;
     private final NotificationService notifications;
+    private final ProductOptionRepository options;
 
     public InventoryService(IngredientRepository ingredients, RecipeItemRepository recipes, StockMovementRepository movements,
-                            ProductRepository products, UserRepository users, NotificationService notifications) {
+                            ProductRepository products, UserRepository users, NotificationService notifications,
+                            ProductOptionRepository options) {
         super(ingredients);
         this.ingredients = ingredients;
         this.recipes = recipes;
@@ -75,6 +80,7 @@ public class InventoryService extends CrudService<Ingredient, IngredientRequest,
         this.products = products;
         this.users = users;
         this.notifications = notifications;
+        this.options = options;
     }
 
     // ============================== CRUD nguyên liệu ==============================
@@ -115,11 +121,25 @@ public class InventoryService extends CrudService<Ingredient, IngredientRequest,
         }
     }
 
+    /**
+     * Không xóa nguyên liệu đang có trong công thức, và không xóa nguyên liệu ĐÃ CÓ LỊCH SỬ KHO:
+     * xóa đi thì mất luôn các dòng nhập / xuất cũ (khóa ngoại CASCADE), dự báo nhập hàng và Trợ lý AI tính sai.
+     */
     @Override
     protected void beforeDelete(Ingredient i) {
         long used = recipes.countByIngredientId(i.getId());
         if (used > 0) {
             throw ApiException.conflict("\"" + i.getName() + "\" đang có trong công thức của " + used + " món, hãy bỏ khỏi công thức trước");
+        }
+        long toppings = options.countByIngredientId(i.getId());
+        if (toppings > 0) {
+            throw ApiException.conflict("\"" + i.getName() + "\" đang được " + toppings + " tùy chọn (topping, size) trừ kho, "
+                    + "hãy bỏ nguyên liệu khỏi tùy chọn trước");
+        }
+        long history = movements.countByIngredientId(i.getId());
+        if (history > 0) {
+            throw ApiException.conflict("\"" + i.getName() + "\" đã có " + history + " lần nhập / xuất trong lịch sử kho, "
+                    + "không xóa được để giữ số liệu báo cáo và gợi ý nhập hàng. Không dùng nữa thì đặt mức tối thiểu = 0.");
         }
     }
 
@@ -231,15 +251,23 @@ public class InventoryService extends CrudService<Ingredient, IngredientRequest,
         for (RecipeItem r : recipes.findWithIngredient(todo.stream().map(i -> i.getProduct().getId()).distinct().toList())) {
             recipeOf.computeIfAbsent(r.getProduct().getId(), k -> new ArrayList<>()).add(r);
         }
+        // Tùy chọn có trừ kho (topping trân châu 30 g / phần...) của các món này - đọc 1 lần
+        Set<Long> optionIds = new HashSet<>();
+        todo.forEach(i -> optionIds.addAll(i.getOptionIds()));
+        Map<Long, ProductOption> optionById = new HashMap<>();
+        if (!optionIds.isEmpty()) {
+            options.findWithRefs(optionIds).forEach(op -> optionById.put(op.getId(), op));
+        }
         Map<Long, Ingredient> becameLow = new LinkedHashMap<>();
         for (OrderItem item : todo) {
             for (RecipeItem r : recipeOf.getOrDefault(item.getProduct().getId(), List.of())) {
-                Ingredient ing = r.getIngredient();
-                boolean wasLow = ing.isLow();
-                change(ing, -r.getQuantity() * item.getQuantity(), Reason.SALE, item.getId(), o.getCode(),
-                        item.getQuantity() + " " + item.getProductName(), by);
-                if (!wasLow && ing.isLow()) {
-                    becameLow.put(ing.getId(), ing);
+                deduct(r.getIngredient(), r.getQuantity() * item.getQuantity(), item, o, item.describe(), by, becameLow);
+            }
+            for (Long optionId : item.getOptionIds()) {
+                ProductOption op = optionById.get(optionId);
+                if (op != null && op.getIngredient() != null && op.getIngredientQty() != null) {
+                    deduct(op.getIngredient(), op.getIngredientQty() * item.getQuantity(), item, o,
+                            item.getQuantity() + " " + item.getProductName() + " · " + op.getName(), by, becameLow);
                 }
             }
         }
@@ -247,6 +275,16 @@ public class InventoryService extends CrudService<Ingredient, IngredientRequest,
             String list = String.join(", ", becameLow.values().stream()
                     .map(i -> i.getName() + " còn " + fmt(i.getStock()) + " " + i.getUnit()).toList());
             notifications.notifyManagers(null, "Nguyên liệu sắp hết", list + ". Vào Kho nguyên liệu để nhập thêm.", null);
+        }
+    }
+
+    /** Trừ kho khi pha xong (lý do SALE, gắn món); nguyên liệu vừa xuống dưới ngưỡng thì ghi vào becameLow để báo. */
+    private void deduct(Ingredient ing, double qty, OrderItem item, CustomerOrder o, String note, AuthUser by,
+                        Map<Long, Ingredient> becameLow) {
+        boolean wasLow = ing.isLow();
+        change(ing, -qty, Reason.SALE, item.getId(), o.getCode(), note, by);
+        if (!wasLow && ing.isLow()) {
+            becameLow.put(ing.getId(), ing);
         }
     }
 

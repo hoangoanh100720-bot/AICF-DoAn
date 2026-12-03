@@ -1,6 +1,8 @@
 /**
  * PHA CHẾ - màn của quầy bar (giống màn "Pha chế" của app nhân viên AICF):
  * 3 thẻ Chờ pha (n) / Đang pha (n) / Đã xong (n); mỗi bill 1 thẻ, bill chờ quá 10 phút viền đỏ.
+ * Thẻ chỉ liệt kê món CẦN LÀM (items[].stage = PENDING) - khách gọi thêm thì quầy chỉ thấy món mới,
+ * không thấy lại các ly đã mang ra; cột "Đã xong" liệt kê món chờ mang ra (stage = READY).
  * Nút trên thẻ: Bắt đầu / Xong / Đã mang ra  -> PATCH /api/orders/{id}/status.
  * Dữ liệu: GET /api/orders/active, tự làm mới mỗi 5 giây; có bill mới thì điện thoại rung nhẹ.
  */
@@ -40,6 +42,9 @@ export function render(ctx) {
   };
 
   const card = (o) => {
+    const show = o.items.filter((i) => i.stage === (o.status === 'READY' ? 'READY' : 'PENDING'));
+    const cups = show.reduce((n, i) => n + i.quantity, 0);
+    const servedCups = o.items.filter((i) => i.stage === 'SERVED').reduce((n, i) => n + i.quantity, 0);
     const wait = minutesSince(o.createdAt);
     const late = wait >= LATE_MINUTES && o.status !== 'READY';
     const actionBtn = (label, kind, status, act) => {
@@ -55,10 +60,12 @@ export function render(ctx) {
         : [actionBtn('Đã mang ra', 'btn-ghost', 'SERVED', 'served')];
     return h('div', { class: 'st-card' + (late ? ' late' : ''), 'data-order': o.code },
       h('button', { class: 'st-link st-card-title', type: 'button', onclick: () => openBill({ orderId: o.id, tableId: o.tableId, title: where(o), onClosed: load }) },
-        where(o) + ' · ' + o.itemCount + ' ly'),
+        where(o) + ' · ' + cups + ' ly'),
       h('p', { class: late ? 'bad-text' : 'note' }, o.code + ' · ' + wait + ' phút · ' + o.createdByName),
-      h('ul', { class: 'st-frame-items' }, o.items.map((i) => h('li', null, h('strong', null, i.quantity + ' × ' + i.productName),
+      h('ul', { class: 'st-frame-items' }, show.map((i) => h('li', null, h('strong', null, i.quantity + ' × ' + i.productName),
+        i.optionsText ? h('span', { class: 'st-opts' }, ' · ' + i.optionsText) : null,   // size / topping: quầy phải thấy rõ
         i.note ? h('span', { class: 'st-note-line' }, ' — ' + i.note) : null))),
+      servedCups ? h('p', { class: 'note', 'data-served': servedCups }, 'Gọi thêm · đã mang ra trước ' + servedCups + ' ly') : null,
       o.note ? h('p', { class: 'st-note-line' }, '📝 ' + o.note) : null,
       h('div', { class: 'st-actions' }, actions));
   };
@@ -78,8 +85,11 @@ export function render(ctx) {
     try {
       orders = await orderRepo.active();
       err.textContent = '';
-    } catch {
-      err.textContent = '⚠ Mất kết nối máy chủ, đang thử lại…';
+    } catch (e) {
+      // status 0 = không tới được máy chủ; còn lại là máy chủ trả lỗi (hết quyền, lỗi máy chủ...) -> ghi rõ lý do + giờ
+      const at = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+      err.textContent = e?.status === 0 ? '⚠ Mất kết nối máy chủ, đang thử lại…'
+        : '⚠ Không tải lại được lúc ' + at + ': ' + (e?.message || 'lỗi máy chủ') + '. Danh sách dưới đây có thể đã cũ.';
       return;
     }
     const ids = new Set(orders.filter((o) => o.status === 'NEW').map((o) => o.id));

@@ -42,7 +42,7 @@ export function render(ctx) {
   const card = (o) => h('button', { class: 'st-card click', type: 'button', 'data-order': o.code, onclick: () => show(o.id, o) },
     h('div', { class: 'st-card-row' }, h('strong', { class: 'st-card-title' }, o.tableName || 'Mang về'), statusPill(o.status)),
     h('p', { class: 'note' }, o.code + ' · ' + hm(o.createdAt) + ' · ' + o.createdByName),
-    h('p', { class: 'note' }, o.items.map((i) => i.quantity + '× ' + i.productName).join(', ')),
+    h('p', { class: 'note' }, o.items.map((i) => i.quantity + '× ' + i.productName + (i.optionsText ? ' (' + i.optionsText + ')' : '')).join(', ')),
     h('div', { class: 'st-card-row' },
       h('span', { class: o.paid ? 'ok-text' : 'warn-text' }, o.paid ? '✓ ' + PAYMENT_LABEL[o.paymentMethod] : o.status === 'CANCELLED' ? '' : 'Chưa thu tiền'),
       h('strong', { class: 'st-price' }, money(o.totalAmount))));

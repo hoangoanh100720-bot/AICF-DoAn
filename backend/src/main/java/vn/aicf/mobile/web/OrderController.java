@@ -61,7 +61,8 @@ public class OrderController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Mở bill mới (giá do máy chủ tính)",
-            description = "DINE_IN cần tableId; bàn đang có bill mở thì trả 409. Bill mới ở trạng thái NEW (chờ pha).")
+            description = "DINE_IN cần tableId; bàn đang có bill mở thì trả 409. Bill mới ở trạng thái NEW (chờ pha). "
+                    + "Gửi lại cùng requestId thì trả bill đã mở lần trước (chống gửi trùng khi mạng chậm).")
     public OrderResponse create(@AuthenticationPrincipal AuthUser me, @Valid @RequestBody CreateOrderRequest request) {
         return orders.create(me, request);
     }
@@ -87,21 +88,23 @@ public class OrderController {
 
     @PostMapping("/{id}/items")
     @Operation(summary = "Gọi thêm món vào bill đang mở",
-            description = "Bill đã pha xong (READY / SERVED) sẽ quay về NEW để quầy pha chế thấy món mới.")
+            description = "Bill đã pha xong (READY / SERVED) sẽ quay về NEW để quầy pha chế thấy món mới; các món cũ giữ "
+                    + "trạng thái riêng (items[].stage). Gửi lại cùng requestId thì không thêm lần 2.")
     public OrderResponse addItems(@AuthenticationPrincipal AuthUser me, @PathVariable Long id,
                                   @Valid @RequestBody AddItemsRequest request) {
-        return orders.addItems(me, id, request.items());
+        return orders.addItems(me, id, request);
     }
 
     @DeleteMapping("/{id}/items/{itemId}")
-    @Operation(summary = "Bớt 1 món gọi nhầm (chỉ khi bill còn NEW và chưa thu tiền)")
+    @Operation(summary = "Bớt 1 món gọi nhầm (chỉ món chưa pha, bill còn NEW và chưa thu tiền)")
     public OrderResponse removeItem(@PathVariable Long id, @PathVariable Long itemId) {
         return orders.removeItem(id, itemId);
     }
 
     @PatchMapping("/{id}/status")
     @Operation(summary = "Đổi trạng thái: NEW → PREPARING → READY → SERVED, hoặc CANCELLED",
-            description = "Nhân viên chỉ hủy được bill chưa pha; quản lý / chủ quán hủy được mọi bill chưa thu tiền. "
+            description = "Hủy (CANCELLED) bắt buộc cancelReason. Nhân viên chỉ hủy được bill chưa có món nào pha; "
+                    + "quản lý / chủ quán hủy được mọi bill chưa thu tiền. "
                     + "Không chuyển tay sang COMPLETED: bill tự hoàn tất khi đã phục vụ và đã thu tiền.")
     public OrderResponse updateStatus(@AuthenticationPrincipal AuthUser me, @PathVariable Long id,
                                       @Valid @RequestBody UpdateStatusRequest request) {
@@ -117,7 +120,8 @@ public class OrderController {
 
     @PostMapping("/{id}/pay")
     @Operation(summary = "Thu tiền bill (tiền mặt / chuyển khoản / ví điện tử)",
-            description = "Tiền mặt: gửi amountReceived để máy chủ tính changeAmount (tiền thối). Thu tiền rồi thì không hủy được.")
+            description = "Tiền mặt: gửi amountReceived để máy chủ tính changeAmount (tiền thối). Gửi expectedTotal = tổng đang "
+                    + "hiện trên app: bill vừa bị thêm / bớt món thì trả 409. Thu tiền rồi thì không hủy được.")
     public OrderResponse pay(@PathVariable Long id, @Valid @RequestBody PayRequest request) {
         return orders.pay(id, request);
     }

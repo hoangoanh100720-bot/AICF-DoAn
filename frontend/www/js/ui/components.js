@@ -142,6 +142,37 @@ export function confirmBox({ title = 'Xác nhận', message, okText = 'Đồng �
   });
 }
 
+/**
+ * Hỏi LÝ DO (vd. hủy đơn): bấm 1 lý do có sẵn hoặc gõ lý do khác; chưa có lý do thì nút xác nhận bị khóa.
+ * @returns {Promise<string|null>}  lý do đã chọn, null nếu đóng hộp
+ */
+export function reasonBox({ title, message, reasons = [], okText = 'Xác nhận', danger = true }) {
+  return new Promise((resolve) => {
+    let answered = false;
+    const done = (v) => { if (!answered) { answered = true; resolve(v); } };
+    const sh = sheet({ title, onClose: () => done(null) });
+    const input = h('input', { type: 'text', maxlength: 200, placeholder: 'Hoặc gõ lý do khác…', 'aria-label': 'Lý do', 'data-field': 'reason' });
+    const okBtn = h('button', { class: 'btn ' + (danger ? 'btn-danger' : 'btn-primary'), type: 'button', 'data-act': 'confirm', disabled: true }, okText);
+    const chips = reasons.map((r) => h('button', { class: 'st-chip', type: 'button', 'data-reason': r, 'aria-pressed': 'false' }, r));
+    const sync = () => {
+      const v = input.value.trim();
+      okBtn.disabled = !v;
+      chips.forEach((c) => {
+        const on = c.dataset.reason === v;
+        c.classList.toggle('on', on);
+        c.setAttribute('aria-pressed', String(on));
+      });
+    };
+    chips.forEach((c) => c.addEventListener('click', () => { input.value = c.dataset.reason; sync(); }));
+    input.addEventListener('input', sync);
+    okBtn.addEventListener('click', () => { const v = input.value.trim(); if (v) { done(v); sh.close(); } });
+    sh.body.append(message ? h('p', { class: 'st-confirm-text' }, message) : null, h('p', { class: 'note' }, 'Lý do (bắt buộc)'),
+      h('div', { class: 'st-chips wrap' }, chips), input);
+    sh.setFooter(h('div', { class: 'st-actions' },
+      h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => sh.close() }, 'Không'), okBtn));
+  });
+}
+
 /* ------------------------------ Form tự sinh ------------------------------ */
 
 /**

@@ -1,6 +1,8 @@
 -- =============================================================================
 -- DỮ LIỆU MẪU - chỉ thêm khi bảng còn TRỐNG (lần chạy đầu tiên)
 -- -----------------------------------------------------------------------------
+-- Tên file "afterMigrate__..." là quy ước của Flyway: chạy SAU MỖI LẦN khởi động, khi các bước V1, V2...
+-- đã xong (bảng đã đủ cột). Vì chạy mỗi lần nên mọi câu lệnh phải chạy lại được nhiều lần mà không hỏng dữ liệu.
 -- Mẫu câu lệnh:  INSERT INTO bang (...) SELECT ... WHERE NOT EXISTS (SELECT 1 FROM bang);
 -- => Lần sau khởi động, bảng đã có dữ liệu nên câu lệnh không thêm gì (không ghi đè sửa đổi của chủ quán).
 -- Tài khoản người dùng KHÔNG nằm ở đây vì mật khẩu phải băm BCrypt: xem lớp DataSeeder.java.
@@ -106,3 +108,25 @@ SELECT p.id, i.id, r.qty FROM r
 JOIN products p ON p.name = r.product
 JOIN ingredients i ON i.name = r.ingredient
 WHERE NOT EXISTS (SELECT 1 FROM recipe_items);
+
+-- ---------- Tùy chọn món mẫu: size, topping (bảng tạo ở V3) - CHỈ TẠO 1 LẦN ----------
+-- Đánh dấu 'seed.product_options' trong app_settings: chủ quán xóa hết tùy chọn mẫu thì lần khởi động sau KHÔNG tạo lại.
+-- Ghép danh mục / nguyên liệu theo TÊN; nguyên liệu không còn thì tùy chọn vẫn tạo nhưng không trừ kho.
+WITH o (category, grp, name, price, single, ingredient, qty, sort) AS (VALUES
+    ('Cà phê',        'Thêm',    'Thêm shot cà phê',    10000, 0, 'Cà phê bột',          20, 1),
+    ('Cà phê',        'Thêm',    'Thêm sữa đặc',         5000, 0, 'Sữa đặc',             20, 2),
+    ('Trà & Trà sữa', 'Size',    'Size M',                  0, 1, NULL,                NULL, 1),
+    ('Trà & Trà sữa', 'Size',    'Size L',               8000, 1, NULL,                NULL, 2),
+    ('Trà & Trà sữa', 'Topping', 'Trân châu đường đen',  8000, 0, 'Trân châu đường đen', 30, 1),
+    ('Trà & Trà sữa', 'Topping', 'Kem tươi',            10000, 0, 'Kem tươi',            30, 2),
+    ('Đá xay',        'Topping', 'Kem tươi',            10000, 0, 'Kem tươi',            30, 1),
+    ('Đá xay',        'Topping', 'Bánh Oreo',            8000, 0, 'Bánh quy Oreo',        1, 2))
+INSERT INTO product_options (group_name, name, price, single_choice, category_id, ingredient_id, ingredient_qty, sort_order)
+SELECT o.grp, o.name, o.price, o.single, c.id, i.id, CASE WHEN i.id IS NULL THEN NULL ELSE o.qty END, o.sort FROM o
+JOIN categories c ON c.name = o.category
+LEFT JOIN ingredients i ON i.name = o.ingredient
+WHERE NOT EXISTS (SELECT 1 FROM app_settings WHERE setting_key = 'seed.product_options');
+
+INSERT INTO app_settings (setting_key, setting_value)
+SELECT 'seed.product_options', '1'
+WHERE NOT EXISTS (SELECT 1 FROM app_settings WHERE setting_key = 'seed.product_options');

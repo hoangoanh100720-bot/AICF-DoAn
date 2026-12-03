@@ -58,6 +58,19 @@ export const STATUS = {
   CANCELLED: ['Đã hủy', ''],
 };
 
+/**
+ * Trạng thái của TỪNG MÓN (items[].stage do máy chủ trả): khách gọi thêm thì bill về "Chờ pha"
+ * nhưng các ly đã mang ra vẫn là SERVED. Quầy pha chế chỉ làm món PENDING; chỉ bớt được món PENDING.
+ */
+export const ITEM_STAGE = {
+  PENDING: ['Chờ pha', 'bad'],
+  READY: ['Xong · chờ mang ra', 'info'],
+  SERVED: ['Đã mang ra', 'ok'],
+};
+
+/** Lý do hủy đơn chọn nhanh (vẫn gõ được lý do khác). */
+export const CANCEL_REASONS = ['Khách đổi ý', 'Gọi nhầm món', 'Hết nguyên liệu', 'Khách chờ lâu', 'Khách bỏ về'];
+
 /** Nút "bước tiếp theo" của từng trạng thái (màn pha chế / bill). */
 export const NEXT_STEP = {
   NEW: { status: 'PREPARING', label: 'Bắt đầu pha', kind: 'primary' },

@@ -3,15 +3,17 @@
  *   - Bàn trống / đơn mang đi mới: mở thẳng màn chọn món; gửi xong thì tạo bill (POST /api/orders).
  *   - Bill đang mở: danh sách món + tổng, các nút Thêm món (POST /{id}/items), bước tiếp theo
  *     (Bắt đầu pha / Xong / Đã mang ra - PATCH /{id}/status), Hủy đơn, Thu tiền (POST /{id}/pay).
- *   - Bớt món gọi nhầm khi bill còn "Chờ pha" (DELETE /{id}/items/{itemId}).
+ *   - Bớt món gọi nhầm: chỉ món CHƯA PHA, khi bill còn "Chờ pha" (DELETE /{id}/items/{itemId}).
+ *   - Mỗi món có trạng thái riêng (items[].stage): khách gọi thêm thì các ly đã mang ra vẫn ghi "Đã mang ra".
+ *   - Hủy đơn phải chọn / gõ lý do. Nhân viên chỉ hủy được bill chưa có món nào pha.
  * Bill tự làm mới mỗi 5 giây (nhân viên khác có thể vừa bấm "Xong" ở quầy pha chế).
  */
 import { BOARD_REFRESH_MS } from '../config.js';
 import { h, mount } from '../core/dom.js';
-import { hm, isManager, money, NEXT_STEP, PAYMENT_LABEL } from '../core/format.js';
+import { CANCEL_REASONS, hm, isManager, ITEM_STAGE, money, NEXT_STEP, PAYMENT_LABEL } from '../core/format.js';
 import { appState } from '../core/store.js';
 import { orderRepo } from '../data/repositories.js';
-import { confirmBox, emptyState, poll, sheet, spinner, statusPill, toast, toastError } from '../ui/components.js';
+import { confirmBox, emptyState, pill, poll, reasonBox, sheet, spinner, statusPill, toast, toastError } from '../ui/components.js';
 import { icon } from '../ui/icons.js';
 import { openPayment } from './payment.js';
 import { openPicker } from './picker.js';
@@ -64,20 +66,25 @@ export function openBill({ orderId = null, tableId = null, title, onClosed }) {
       return;
     }
     const open = o.status !== 'COMPLETED' && o.status !== 'CANCELLED';
-    const canRemove = open && o.status === 'NEW' && !o.paid && o.items.length > 1;
+    // Chỉ bớt được món chưa pha (món đã pha xong / đã mang ra: đồ đã làm, kho đã trừ) - luật ở backend
+    const canRemove = (i) => open && o.status === 'NEW' && !o.paid && o.items.length > 1 && i.stage === 'PENDING';
+    // Bill có món ở nhiều trạng thái (vd đã mang ra 2 ly + 1 ly gọi thêm) thì ghi trạng thái từng món
+    const mixed = open && new Set(o.items.map((i) => i.stage)).size > 1;
     sh.setTitle((o.tableName || 'Mang về') + ' · ' + o.code.slice(-4));
     mount(sh.body,
       h('div', { class: 'st-order-head' }, statusPill(o.status),
         h('span', { class: 'note' }, 'Mã ' + o.code + ' · mở lúc ' + hm(o.createdAt) + ' · ' + o.createdByName)),
       o.note ? h('p', { class: 'st-note-line' }, '📝 ' + o.note) : null,
       o.status === 'CANCELLED' ? h('div', { class: 'st-banner bad' }, h('p', null, 'Đã hủy: ' + (o.cancelReason || ''))) : null,
-      h('div', { class: 'st-items' }, o.items.map((i) => h('div', { class: 'st-item', 'data-item': i.productName },
+      h('div', { class: 'st-items' }, o.items.map((i) => h('div', { class: 'st-item', 'data-item': i.productName, 'data-stage': i.stage },
         h('div', { class: 'st-item-main' },
           h('strong', null, i.quantity + ' × ' + i.productName),
-          i.note ? h('span', { class: 'st-note' }, '“' + i.note + '”') : null),
+          i.optionsText ? h('span', { class: 'st-opts' }, i.optionsText) : null,
+          i.note ? h('span', { class: 'st-note' }, '“' + i.note + '”') : null,
+          mixed ? pill(...(ITEM_STAGE[i.stage] || [i.stage, ''])) : null),
         h('div', { class: 'st-item-side' },
           h('span', { class: 'st-price' }, money(i.lineTotal)),
-          canRemove ? removeBtn(o, i) : null)))),
+          canRemove(i) ? removeBtn(o, i) : null)))),
       h('div', { class: 'st-line total' }, h('span', null, 'Tổng bill'), h('strong', null, money(o.totalAmount))),
       o.paid ? h('p', { class: 'ok-text' }, '✓ Đã thu ' + PAYMENT_LABEL[o.paymentMethod] + ' lúc ' + hm(o.paidAt)
         + (o.changeAmount ? ' · thối ' + money(o.changeAmount) : '')) : null);
@@ -87,7 +94,8 @@ export function openBill({ orderId = null, tableId = null, title, onClosed }) {
   function removeBtn(o, i) {
     const b = h('button', { class: 'btn btn-ghost danger btn-sm', type: 'button', 'aria-label': 'Bớt món ' + i.productName }, icon('trash', 16));
     b.addEventListener('click', async () => {
-      if (!(await confirmBox({ title: 'Bớt món', message: 'Bớt "' + i.quantity + ' × ' + i.productName + '" khỏi bill?', okText: 'Bớt món', danger: true }))) return;
+      const what = i.quantity + ' × ' + i.productName + (i.optionsText ? ' (' + i.optionsText + ')' : '');
+      if (!(await confirmBox({ title: 'Bớt món', message: 'Bớt "' + what + '" khỏi bill?', okText: 'Bớt món', danger: true }))) return;
       act(b, () => orderRepo.removeItem(o.id, i.id), 'Đã bớt món')();
     });
     return b;
@@ -98,12 +106,17 @@ export function openBill({ orderId = null, tableId = null, title, onClosed }) {
     const next = NEXT_STEP[o.status];
     const nextBtn = next ? h('button', { class: 'btn btn-' + next.kind, type: 'button', 'data-act': 'next' }, next.label) : null;
     if (nextBtn) nextBtn.addEventListener('click', act(nextBtn, () => orderRepo.setStatus(o.id, next.status)));
-    // Nhân viên chỉ hủy được bill chưa pha; quản lý / chủ quán hủy được mọi bill chưa thu tiền (luật ở backend)
-    const canCancel = !o.paid && (o.status === 'NEW' || isManager(user));
+    // Nhân viên chỉ hủy được bill chưa có món nào pha; quản lý / chủ quán hủy được mọi bill chưa thu tiền (luật ở backend)
+    const madeSome = o.items.some((i) => i.stage !== 'PENDING');
+    const canCancel = !o.paid && (isManager(user) || (o.status === 'NEW' && !madeSome));
     const cancelBtn = canCancel ? h('button', { class: 'btn btn-ghost danger', type: 'button', 'data-act': 'cancel' }, 'Hủy đơn') : null;
     cancelBtn?.addEventListener('click', async () => {
-      if (!(await confirmBox({ title: 'Hủy đơn', message: 'Hủy cả đơn ' + o.code + '?', okText: 'Hủy đơn', danger: true }))) return;
-      act(cancelBtn, () => orderRepo.setStatus(o.id, 'CANCELLED', 'Hủy bởi ' + user.fullName), 'Đã hủy đơn')();
+      const reason = await reasonBox({
+        title: 'Hủy đơn', okText: 'Hủy đơn', reasons: CANCEL_REASONS,
+        message: 'Hủy cả đơn ' + o.code + '?' + (madeSome ? ' Có món đã pha / đã mang ra: nguyên liệu đã trừ không được trả lại kho.' : ''),
+      });
+      if (!reason) return;
+      act(cancelBtn, () => orderRepo.setStatus(o.id, 'CANCELLED', reason), 'Đã hủy đơn')();
     });
     return h('div', { class: 'st-foot-stack' },
       h('div', { class: 'st-actions' },
@@ -120,10 +133,11 @@ export function openBill({ orderId = null, tableId = null, title, onClosed }) {
       title: title + ' · Chọn món',
       okText: st.orderId ? 'Thêm vào bill' : 'Gửi pha chế',
       onCancel: auto ? () => { if (!st.order) sh.close(); } : null,
-      onSubmit: async (items) => {
+      // requestId: mã chống gửi trùng của phiếu - mạng chậm bấm gửi lại cũng không thêm món / mở bill lần 2
+      onSubmit: async (items, requestId) => {
         const o = st.orderId
-          ? await orderRepo.addItems(st.orderId, items)
-          : await orderRepo.create({ orderType: tableId ? 'DINE_IN' : 'TAKEAWAY', tableId, items });
+          ? await orderRepo.addItems(st.orderId, items, requestId)
+          : await orderRepo.create({ orderType: tableId ? 'DINE_IN' : 'TAKEAWAY', tableId, items, requestId });
         const isNew = !st.orderId;
         st.orderId = o.id;
         st.order = o;

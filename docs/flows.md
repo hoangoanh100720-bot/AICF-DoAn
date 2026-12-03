@@ -43,7 +43,7 @@ flowchart TB
     subgraph SV["🖥️ MÁY CHỦ SPRING BOOT :8090 (backend)"]
         direction LR
         WEB["Phục vụ giao diện PWA<br/>+ Swagger UI"]
-        API["REST API /api/** (62 API)<br/>Controller → Service → Repository"]
+        API["REST API /api/** (67 API)<br/>Controller → Service → Repository"]
         DB[("SQLite<br/>aicf-ban-hang.db")]
         API --> DB
     end
@@ -242,9 +242,13 @@ sequenceDiagram
     participant DB as SQLite
     participant N as NotificationService
 
-    App->>C: POST /api/orders {orderType: DINE_IN, tableId: 3, items:[{productId, quantity, note}]}
+    App->>C: POST /api/orders {orderType: DINE_IN, tableId: 3, items:[{productId, quantity, note}], requestId}
     C->>C: @Valid: có món? số lượng 1–99?
     C->>S: create(me, request)
+    S->>DB: requestId này đã mở bill chưa? (findByRequestId)
+    opt Đã mở (app gửi lại vì mạng chậm)
+        S-->>App: 201 bill đã mở lần trước - không mở bill thứ 2
+    end
     S->>DB: bàn 3 tồn tại, đang dùng?
     S->>DB: bàn 3 có bill đang mở? (existsByTableIdAndStatusIn)
     alt Đã có bill
@@ -278,7 +282,7 @@ stateDiagram-v2
     READY --> NEW: khách gọi thêm món
     SERVED --> NEW: khách gọi thêm món
     SERVED --> COMPLETED: đã thu tiền (máy chủ tự chuyển)
-    NEW --> CANCELLED: hủy (nhân viên được)
+    NEW --> CANCELLED: hủy (nhân viên được nếu chưa món nào pha)
     PREPARING --> CANCELLED: hủy (chỉ quản lý / chủ quán)
     READY --> CANCELLED: hủy (chỉ quản lý / chủ quán)
     SERVED --> CANCELLED: hủy (chỉ quản lý / chủ quán)
@@ -288,6 +292,24 @@ stateDiagram-v2
         Thu tiền trước (đơn mang đi) cũng được:
         paid = true, bill vẫn mở tới khi SERVED
         rồi mới COMPLETED. Đã thu tiền thì không hủy được.
+        Hủy luôn phải ghi lý do (cancelReason).
+    end note
+```
+
+**Trạng thái từng món** (`ItemStage`, suy ra từ `order_items.made_at` / `served_at`) đi song song với trạng thái bill:
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: gọi món / gọi thêm
+    PENDING --> READY: quầy bấm "Xong" (ghi made_at, trừ kho)
+    READY --> SERVED: "Đã mang ra" (ghi served_at)
+    PENDING --> [*]: bớt món (chỉ món PENDING)
+    note right of PENDING
+        Ví dụ: bàn đã uống 2 cà phê (SERVED), gọi thêm 1 trà.
+        Bill về NEW nhưng 2 cà phê vẫn SERVED:
+        màn Pha chế chỉ hiện ly trà, không ai bớt được 2 ly cà phê,
+        nhân viên không hủy được cả bill nữa.
+        Bớt ly trà thì bill về lại SERVED.
     end note
 ```
 
@@ -306,7 +328,7 @@ sequenceDiagram
     participant T as Sơ đồ bàn (tables.js)
 
     K->>API: GET /api/orders/active
-    API-->>K: bill NEW / PREPARING / READY → 3 cột (bill chờ > 10 phút viền đỏ)
+    API-->>K: bill NEW / PREPARING / READY → 3 cột (bill chờ > 10 phút viền đỏ)<br/>thẻ chỉ liệt kê món cần làm (stage PENDING), món đã mang ra không hiện lại
     B->>K: bấm "Bắt đầu"
     K->>API: PATCH /api/orders/12/status {PREPARING}
     B->>K: bấm "Xong"
@@ -338,8 +360,8 @@ sequenceDiagram
     P->>UI: Tiền mặt: bấm nhanh "200.000"
     UI->>UI: hiện "Tiền thối: 97.000đ" (tính ngay trên máy)
     P->>UI: "Xác nhận đã thu"
-    UI->>API: POST /api/orders/12/pay {paymentMethod: CASH, amountReceived: 200000}
-    API->>API: đã thu rồi? → 409 · tiền đưa < tổng? → 400
+    UI->>API: POST /api/orders/12/pay {paymentMethod: CASH, amountReceived: 200000, expectedTotal: 103000}
+    API->>API: đã thu rồi? → 409 · tổng đã đổi (vừa có người thêm / bớt món)? → 409, hộp tự đóng, bill tải lại · tiền đưa < tổng? → 400
     API->>DB: paid = 1, paid_at = bây giờ, payment_method, amount_received
     API->>API: đã SERVED → COMPLETED (bàn trống lại)
     API-->>UI: {changeAmount: 97000, status: COMPLETED}
@@ -527,4 +549,39 @@ flowchart TD
         W1["Tải giao diện: có mạng lấy bản mới + cập nhật cache,<br/>mất mạng dùng bản trong cache"]
         W2["/api/**: luôn đi mạng"]
     end
+```
+
+---
+
+## 17. Gọi món có size / topping
+
+Tùy chọn món có giá (bảng `product_options`), làm theo AICF. Hộp chọn ở `pages/options.js`, kiểm tra + tính giá ở `ProductOptionService.resolve()`.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor NV as Nhân viên
+    participant P as Màn chọn món (picker.js)
+    participant O as Hộp chọn tùy chọn (options.js)
+    participant API as OrderService + ProductOptionService
+    participant DB as SQLite
+    actor B as Pha chế
+
+    P->>API: GET /api/products + GET /api/product-options (lưu bản sao để dùng khi mất mạng)
+    NV->>P: chạm "Trà sữa trân châu"
+    P->>O: tùy chọn áp cho món (danh mục Trà & Trà sữa + tùy chọn chung mọi món)
+    O-->>NV: Size (chọn 1, Size M chọn sẵn) · Topping (chọn nhiều) · tùy chọn soldOut hiện "Hết"
+    NV->>O: chọn Size L + Trân châu → "Thêm vào phiếu · 51.000đ"
+    O->>P: phiếu nháp thêm dòng "7|4,5" (cùng món khác size = dòng khác)
+    NV->>P: Gửi pha chế
+    P->>API: POST /api/orders {items:[{productId:7, quantity:1, optionIds:[4,5]}], requestId}
+    API->>DB: đọc tùy chọn 4, 5: áp đúng danh mục? còn bán (kho đủ 1 phần)? nhóm chọn 1 chỉ 1?
+    alt Sai / đang hết
+        API-->>P: 400 / 409 "Trân châu đường đen đang hết, hãy chọn lại"
+    else Hợp lệ
+        API->>DB: order_items (options_text "Size L, Trân châu đường đen", options_price 16000) + order_item_options
+        API-->>P: 201, lineTotal = (35.000 + 16.000) × 1
+    end
+    B->>API: PATCH /api/orders/{id}/status {READY}
+    API->>DB: trừ kho công thức món + nguyên liệu topping (trân châu 30 g × số ly)
 ```

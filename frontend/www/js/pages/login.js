@@ -103,7 +103,7 @@ export function render(ctx) {
 /** QUÊN MẬT KHẨU: nhập email -> Firebase gửi email có liên kết đặt lại mật khẩu. */
 export function forgotSheet(email = '') {
   if (!isFirebaseConfigured()) {
-    toast('Tài khoản không có email: nhờ chủ quán cấp lại mật khẩu ở mục Nhân viên.', 'bad');
+    toast('Tài khoản không có email: nhờ chủ quán cấp lại mật khẩu ở mục Nhân viên.', 'error');
     return;
   }
   formSheet({

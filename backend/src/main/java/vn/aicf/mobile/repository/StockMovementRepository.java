@@ -18,6 +18,9 @@ public interface StockMovementRepository extends JpaRepository<StockMovement, Lo
             + " AND m.orderItemId IN :itemIds")
     List<Long> deductedItemIds(@Param("itemIds") Collection<Long> itemIds);
 
+    /** Số dòng lịch sử kho của 1 nguyên liệu (> 0 thì không cho xóa nguyên liệu). */
+    long countByIngredientId(Long ingredientId);
+
     /** Lịch sử mới nhất trước (tất cả hoặc 1 nguyên liệu). */
     @Query("SELECT m FROM StockMovement m JOIN FETCH m.ingredient LEFT JOIN FETCH m.createdBy"
             + " WHERE (:ingredientId IS NULL OR m.ingredient.id = :ingredientId) ORDER BY m.id DESC")

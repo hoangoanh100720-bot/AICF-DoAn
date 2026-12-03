@@ -10,7 +10,7 @@ import lombok.Setter;
 import vn.aicf.mobile.common.BaseEntity;
 
 /**
- * Bảng USERS - tài khoản đăng nhập. Xem chú thích từng cột trong db/schema.sql.
+ * Bảng USERS - tài khoản đăng nhập. Xem chú thích từng cột trong db/migration/V1__luoc_do_ban_dau.sql.
  * Kế thừa id / created_at / updated_at từ {@link BaseEntity}.
  */
 @Getter

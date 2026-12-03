@@ -1,0 +1,607 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><!-- Trang ôn tập REST API Spring: mở bằng trình duyệt (cần mạng để tải phông chữ, không có vẫn xem được) --><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>
+<title>Ôn REST API Spring</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday: học bài trước buổi vấn đáp
+   IDEA một tờ bill cà phê đi dọc quầy: mỗi trạm là 1 lớp Spring mà request đi qua
+   PICTURE sơ đồ đường đi của request, chọn tình huống (201/400/401/403/409/webhook), bấm từng trạm thấy code thật của đồ án
+   COLOUR nền trắng, mực espresso, nâu cà phê dẫn dắt, dải kem làm nền khối, xanh = thành công, đỏ = lỗi
+   TYPE Be Vietnam Pro 800 + Be Vietnam Pro, JetBrains Mono cho code
+   LAYOUT laptop: tiêu đề trên, dưới là đường ray trạm (trái) + bảng code (phải); điện thoại: chip tình huống, hàng chấm trạm, bảng code */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#16100c);--ink:light-dark(#1d1410,#f3e9df);--mute:light-dark(#6b5d54,#b9a99c);--brown:light-dark(#6f4e37,#d0a47f);--brown2:light-dark(#4a3223,#e6c3a2);--crema:light-dark(#f6ecdf,#241a14);--line:light-dark(#e4d6c6,#3a2c23);--ok:light-dark(#1f7a45,#5fd08f);--bad:light-dark(#c2361b,#ff7b5f);--code:light-dark(#1f1712,#0d0907);--codeink:#f1e6da}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Be Vietnam Pro",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,4.6vw,50px);line-height:1.05;letter-spacing:-.02em;margin:0 0 10px;font-weight:800}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.1;letter-spacing:-.015em;margin:0 0 8px;font-weight:800}
+h3{font-size:18px;margin:0 0 6px}
+p{margin:0 0 12px}
+.lead{color:var(--mute);max-width:68ch;margin-bottom:0}
+code,.mono{font-family:"JetBrains Mono",Consolas,monospace;font-size:.88em}
+.top{background:var(--crema);border-bottom:1px solid var(--line)}
+.top .wrap{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px;align-items:end}
+.facts{display:flex;gap:22px;flex-wrap:wrap}
+.facts div{line-height:1.1}
+.facts b{display:block;font-size:30px;font-weight:800;color:var(--brown)}
+.facts span{font-size:13px;color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 16px}
+.chip{font:600 14px "Be Vietnam Pro",sans-serif;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:9px 14px;min-height:44px;cursor:pointer;display:flex;gap:8px;align-items:center}
+.chip:hover{border-color:var(--brown)}
+.chip[aria-pressed=true]{background:var(--brown);border-color:var(--brown);color:var(--bg)}
+.chip .st{font-family:"JetBrains Mono",monospace;font-size:12px;padding:1px 6px;border-radius:6px;background:color-mix(in srgb,currentColor 14%,transparent)}
+.trace{display:grid;grid-template-columns:330px minmax(0,1fr);gap:24px;align-items:start}
+.rail{list-style:none;margin:0;padding:0;position:relative}
+.rail::before{content:"";position:absolute;left:21px;top:22px;bottom:22px;width:3px;background:var(--line);border-radius:2px}
+.rail li{position:relative}
+.stn{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;align-items:center;width:100%;text-align:left;background:none;border:0;color:inherit;font:inherit;padding:7px 8px 7px 0;border-radius:12px;cursor:pointer}
+.stn:hover .nm{color:var(--brown)}
+.dot{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-weight:800;background:var(--bg);border:3px solid var(--line);color:var(--mute);position:relative;z-index:1;transition:transform .25s}
+.stn .nm{font-weight:600;line-height:1.25;display:block}
+.stn .fl{font-size:13px;color:var(--mute);display:block;overflow-wrap:anywhere}
+.stn.pass .dot{border-color:var(--ok);color:var(--ok)}
+.stn.stop .dot{border-color:var(--bad);background:var(--bad);color:#fff}
+.stn.skip{opacity:.38}
+.stn.done .dot{border-color:var(--ok);background:var(--ok);color:#fff}
+.stn.cur .dot{transform:scale(1.14);box-shadow:0 0 0 5px color-mix(in srgb,var(--brown) 28%,transparent)}
+.stn.cur .nm{color:var(--brown)}
+.panel{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--bg)}
+.phead{padding:16px 18px 6px;display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.phead h3{font-size:22px;margin:0}
+.tag{font:600 13px "Be Vietnam Pro",sans-serif;padding:4px 10px;border-radius:999px;white-space:nowrap}
+.tag.pass{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}
+.tag.stop{background:color-mix(in srgb,var(--bad) 15%,transparent);color:var(--bad)}
+.tag.skip{background:var(--crema);color:var(--mute)}
+.what{padding:0 18px;margin:6px 0 12px}
+.cap{font-size:13px;color:var(--mute);padding:0 18px 6px;font-style:italic}
+pre{margin:0;background:var(--code);color:var(--codeink);padding:14px 18px;overflow-x:auto;font:13.5px/1.6 "JetBrains Mono",Consolas,monospace;tab-size:4}
+pre .c{color:#9c8b7c}
+pre .s{color:#f0c38a}
+pre .a{color:#8fd3a8}
+pre .k{color:#f39b7f}
+.resp{display:flex;gap:12px;align-items:center;padding:12px 18px;border-top:1px solid var(--line);flex-wrap:wrap}
+.big{font:800 34px/1 "Be Vietnam Pro",sans-serif;font-variant-numeric:tabular-nums}
+.big.ok{color:var(--ok)}
+.big.bad{color:var(--bad)}
+.nav{display:flex;gap:8px;padding:12px 18px;border-top:1px solid var(--line);flex-wrap:wrap;align-items:center}
+.btn{font:600 15px "Be Vietnam Pro",sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.btn:hover{border-color:var(--brown)}
+.btn.pri{background:var(--brown);border-color:var(--brown);color:var(--bg)}
+.btn:focus-visible,.chip:focus-visible,.stn:focus-visible,summary:focus-visible,input:focus-visible{outline:3px solid var(--brown);outline-offset:2px}
+.nav .pos{margin-left:auto;font-size:13px;color:var(--mute)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--mute);font-weight:600;border-bottom:2px solid var(--ink);padding:8px 10px 6px}
+td{border-bottom:1px solid var(--line);padding:9px 10px;vertical-align:top}
+td:first-child{white-space:nowrap;font-weight:600}
+.m{font-family:"JetBrains Mono",monospace;font-size:13px;font-weight:600;padding:2px 7px;border-radius:6px;background:var(--crema);color:var(--brown2)}
+.s2{color:var(--ok)}
+.s4{color:var(--bad)}
+.alt{background:var(--crema)}
+.search{width:100%;max-width:420px;font:16px "Be Vietnam Pro",sans-serif;padding:11px 14px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);margin:6px 0 14px}
+.anns{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}
+.ann{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--bg)}
+.ann b{font-family:"JetBrains Mono",monospace;color:var(--brown);font-size:14px;display:block;overflow-wrap:anywhere}
+.ann p{margin:4px 0 0;font-size:15px}
+.ann small{display:block;color:var(--mute);font-size:13px;margin-top:4px;overflow-wrap:anywhere}
+.qa{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 24px}
+details{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;padding:12px 0;font-weight:600;list-style:none;display:grid;grid-template-columns:minmax(0,1fr) 20px;gap:10px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";color:var(--brown);font-weight:800;font-size:20px;line-height:1}
+details[open] summary::after{content:"–"}
+details .ans{padding:0 0 14px}
+details .ans p:last-child{margin-bottom:0}
+.where{font-size:14px;color:var(--mute)}
+.grp{grid-column:1/-1;font-size:13px;font-weight:600;color:var(--brown);margin-top:14px;border-bottom:2px solid var(--brown);padding-bottom:4px}
+.quiz{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:28px;align-items:start}
+.qcard{border:1px solid var(--line);border-radius:16px;padding:20px;background:var(--bg)}
+.qcard h3{font-size:20px;line-height:1.3;margin-bottom:14px}
+.opts{display:grid;gap:8px}
+.opt{font:16px/1.4 "Be Vietnam Pro",sans-serif;text-align:left;padding:12px 14px;min-height:48px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.opt:hover{border-color:var(--brown)}
+.opt.right{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 12%,var(--bg))}
+.opt.wrong{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,var(--bg))}
+.why{margin:14px 0 0;padding:12px 14px;border-radius:10px;background:var(--crema)}
+.score{background:var(--brown);color:var(--bg);border-radius:16px;padding:20px;position:sticky;top:16px}
+.score b{display:block;font-size:56px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums}
+.pips{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0}
+.pip{width:22px;height:22px;border-radius:6px;background:color-mix(in srgb,var(--bg) 22%,transparent)}
+.pip.r{background:#7fe0a5}
+.pip.w{background:#ff9f88}
+.pip.now{outline:2px solid var(--bg)}
+.score .btn{background:var(--bg);color:var(--brown2);border-color:var(--bg)}
+ol.steps{margin:0;padding-left:22px;columns:2;column-gap:32px}
+ol.steps li{margin-bottom:8px;break-inside:avoid}
+footer{color:var(--mute);font-size:14px;border-top:1px solid var(--line)}
+@media(max-width:900px){.trace{grid-template-columns:minmax(0,1fr)}.rail{display:flex;justify-content:space-between;gap:4px}.rail::before{left:22px;right:22px;top:21px;bottom:auto;width:auto;height:3px}.stn{grid-template-columns:44px;padding:0;justify-items:center}.stn .nm,.stn .fl{display:none}.two,.qa,.quiz{grid-template-columns:minmax(0,1fr)}.score{position:static}ol.steps{columns:1}.top .wrap{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.big{font-size:28px}pre{font-size:12.5px;padding:12px}}
+@media(prefers-reduced-motion:reduce){.dot{transition:none}}
+</style>
+
+<header class="top band">
+  <div class="wrap">
+    <div>
+      <h1>Ôn REST API với Spring Boot</h1>
+      <p class="lead">Mọi ví dụ lấy từ code thật của đồ án AICF Coffee (thư mục <code>backend/</code>). Chọn 1 tình huống bên dưới rồi bấm <b>Tiếp</b> để xem request đi qua từng lớp, dừng ở đâu và trả mã gì.</p>
+    </div>
+    <div class="facts" aria-label="Quy mô backend">
+      <div><b>71</b><span>API</span></div>
+      <div><b>13</b><span>nhóm Swagger</span></div>
+      <div><b>14</b><span>Controller</span></div>
+      <div><b>15</b><span>bảng SQLite</span></div>
+    </div>
+  </div>
+</header>
+
+<section class="band" aria-labelledby="h-trace">
+  <div class="wrap">
+    <h2 id="h-trace">Một request đi qua những lớp nào</h2>
+    <div class="chips" id="chips" role="group" aria-label="Tình huống"></div>
+    <div class="trace">
+      <ol class="rail" id="rail"></ol>
+      <div class="panel" aria-live="polite">
+        <div class="phead"><h3 id="pTitle"></h3><span class="tag" id="pTag"></span></div>
+        <p class="what" id="pWhat"></p>
+        <div class="cap" id="pCap"></div>
+        <pre id="pCode"></pre>
+        <div class="resp" id="pResp" hidden></div>
+        <div class="nav">
+          <button class="btn" id="prev" type="button">◀ Trước</button>
+          <button class="btn pri" id="next" type="button">Tiếp ▶</button>
+          <button class="btn" id="play" type="button">Chạy hết</button>
+          <span class="pos" id="pos"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band alt" aria-labelledby="h-codes">
+  <div class="wrap">
+    <h2 id="h-codes">Phương thức HTTP và mã trả về trong đồ án</h2>
+    <p class="lead" style="margin-bottom:18px">Tài nguyên là danh từ (<code>/api/orders</code>), phương thức là động từ. Lỗi nào cũng trả cùng 1 dạng JSON <code>{status, error, message, details, timestamp}</code>.</p>
+    <div class="two">
+      <div class="scroll"><table>
+        <thead><tr><th>Phương thức</th><th>Nghĩa</th><th>Ví dụ thật</th><th>Trả</th></tr></thead>
+        <tbody>
+          <tr><td><span class="m">GET</span></td><td>Đọc</td><td><code>/api/products?q=sữa</code></td><td class="s2">200</td></tr>
+          <tr><td><span class="m">POST</span></td><td>Tạo / hành động</td><td><code>/api/orders</code> mở bill</td><td class="s2">201</td></tr>
+          <tr><td><span class="m">PUT</span></td><td>Sửa toàn bộ</td><td><code>/api/products/5</code></td><td class="s2">200</td></tr>
+          <tr><td><span class="m">PATCH</span></td><td>Sửa một phần</td><td><code>/api/orders/7/status</code></td><td class="s2">200</td></tr>
+          <tr><td><span class="m">DELETE</span></td><td>Xóa</td><td><code>/api/tables/3</code></td><td class="s2">204</td></tr>
+        </tbody></table></div>
+      <div class="scroll"><table>
+        <thead><tr><th>Mã</th><th>Khi nào</th><th>Ai sinh ra</th></tr></thead>
+        <tbody>
+          <tr><td class="s4">400</td><td>Dữ liệu sai: giá âm, thiếu món, số lượng 0</td><td><code>@Valid</code> + <code>handleValidation</code></td></tr>
+          <tr><td class="s4">401</td><td>Không có / sai / hết hạn token</td><td><code>SecurityConfig</code> (entry point)</td></tr>
+          <tr><td class="s4">403</td><td>Có token nhưng sai vai trò</td><td><code>SecurityConfig</code>, <code>@PreAuthorize</code></td></tr>
+          <tr><td class="s4">404</td><td>Không tìm thấy <code>/api/products/9999</code></td><td><code>ApiException.notFound</code></td></tr>
+          <tr><td class="s4">409</td><td>Xung đột: bàn đang có bill, đã thu tiền</td><td><code>ApiException.conflict</code></td></tr>
+        </tbody></table></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="h-ann">
+  <div class="wrap">
+    <h2 id="h-ann">Tra nhanh annotation</h2>
+    <label for="annQ" class="lead">Gõ tên hoặc việc cần làm, vd "đường dẫn", "giao dịch", "lỗi"</label><br>
+    <input id="annQ" class="search" type="search" placeholder="Tìm annotation…" autocomplete="off">
+    <div class="anns" id="anns"></div>
+  </div>
+</section>
+
+<section class="band alt" aria-labelledby="h-qa">
+  <div class="wrap">
+    <h2 id="h-qa">Thầy hỏi, mình trả lời</h2>
+    <p class="lead" style="margin-bottom:8px">Câu trả lời ngắn để nói, kèm chỗ trong code để mở cho thầy xem.</p>
+    <div class="qa" id="qa"></div>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="h-quiz">
+  <div class="wrap">
+    <h2 id="h-quiz">Tự kiểm tra</h2>
+    <div class="quiz">
+      <div class="qcard" id="qcard"></div>
+      <aside class="score" aria-live="polite"><span>Điểm</span><b id="qScore">0/12</b><div class="pips" id="pips"></div><button class="btn" id="qReset" type="button">Làm lại</button></aside>
+    </div>
+  </div>
+</section>
+
+<section class="band alt" aria-labelledby="h-new">
+  <div class="wrap">
+    <h2 id="h-new">Thêm 1 API mới: 8 bước (hay bị hỏi)</h2>
+    <p class="lead" style="margin-bottom:16px">Ví dụ <code>GET /api/orders/{id}/receipt</code> trả hóa đơn để in.</p>
+    <ol class="steps">
+      <li><b>DTO</b>: thêm <code>record ReceiptResponse(...)</code> trong <code>web/dto/OrderDtos.java</code>.</li>
+      <li><b>Repository</b>: cần truy vấn mới thì thêm <code>findBy…</code> hoặc <code>@Query</code>; ở đây dùng <code>findById</code> có sẵn.</li>
+      <li><b>Service</b>: <code>@Transactional(readOnly = true) receipt(id)</code>; không có → <code>ApiException.notFound</code>, chưa thu → <code>conflict</code>.</li>
+      <li><b>Controller</b>: <code>@GetMapping("/{id}/receipt")</code> + <code>@Operation</code> trong <code>OrderController</code>.</li>
+      <li><b>Quyền</b>: <code>/api/orders/**</code> đã là "đã đăng nhập"; chỉ quản lý thì thêm <code>@PreAuthorize</code>.</li>
+      <li><b>CSDL</b>: cần cột mới thì thêm file <code>V4__mo_ta.sql</code>, không sửa V1–V3.</li>
+      <li><b>Kiểm thử</b>: thêm vào <code>ApiFlowTest</code>, sửa số 71 → 72 trong <code>swaggerListsAll71Apis</code>.</li>
+      <li><b>App + tài liệu</b>: thêm hàm vào <code>orderRepo</code> (<code>repositories.js</code>), thêm dòng vào <code>docs/api.md</code>.</li>
+    </ol>
+  </div>
+</section>
+
+<footer class="band"><div class="wrap">Dựa trên mã nguồn AICF-DoAn: Spring Boot 3.5, Java 21, SQLite + Flyway, JWT, Swagger (springdoc). Đoạn code trên trang được rút gọn từ file thật; mở file để xem đầy đủ chú thích.</div></footer>
+
+<script>
+{
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const KW = /("[^"]*")|(@\w+)|\b(public|private|final|class|record|interface|extends|return|throw|new|if|for|void|null|true|false)\b/g;
+function hl(src) {
+  return src.split('\n').map((line) => {
+    const m = line.match(/(^|\s)(\/\/.*)$/);
+    const code = m ? line.slice(0, line.length - m[2].length) : line;
+    const body = esc(code).replace(KW, (all, s, a, k) => s ? '<span class="s">' + s + '</span>' : a ? '<span class="a">' + a + '</span>' : '<span class="k">' + k + '</span>');
+    return body + (m ? '<span class="c">' + esc(m[2]) + '</span>' : '');
+  }).join('\n');
+}
+
+const STATIONS = [
+  { nm: 'App gửi request', fl: 'frontend/www/js/core/http.js' },
+  { nm: 'JwtAuthFilter', fl: 'config/JwtAuthFilter.java' },
+  { nm: 'SecurityConfig', fl: 'config/SecurityConfig.java' },
+  { nm: 'Controller + DTO @Valid', fl: 'web/OrderController.java' },
+  { nm: 'Service @Transactional', fl: 'service/OrderService.java' },
+  { nm: 'Repository → SQLite', fl: 'repository/OrderRepository.java' },
+  { nm: 'Trả JSON cho app', fl: 'common/GlobalExceptionHandler.java' },
+];
+
+const CODE = {
+  jwt: { cap: 'config/JwtAuthFilter.java (rút gọn)', code: `String header = request.getHeader("Authorization");
+if (header != null && header.startsWith("Bearer ")) {
+    jwtService.parse(header.substring(7).trim())        // kiểm tra chữ ký + hạn 72 giờ
+            .flatMap(userRepository::findById)           // nạp lại người dùng từ CSDL
+            .filter(u -> u.isActive())                   // bị khóa là mất quyền ngay
+            .ifPresent(u -> SecurityContextHolder.getContext().setAuthentication(
+                    new UsernamePasswordAuthenticationToken(AuthUser.of(u), null,
+                            List.of(new SimpleGrantedAuthority("ROLE_" + u.getRole().name())))));
+}
+chain.doFilter(request, response);                     // luôn cho đi tiếp, SecurityConfig quyết định` },
+  sec: { cap: 'config/SecurityConfig.java: luật đọc từ trên xuống, khớp luật nào trước dùng luật đó', code: `.requestMatchers("/api/auth/**", "/api/health", "/api/shop").permitAll()
+.requestMatchers(HttpMethod.POST, "/api/payments/sepay/webhook").permitAll()
+.requestMatchers(HttpMethod.GET, "/api/categories/**", "/api/products/**", "/api/tables/**").authenticated()
+.requestMatchers("/api/stats/**", "/api/users/**").hasAnyRole("OWNER", "MANAGER")
+.requestMatchers("/api/settings/**").hasRole("OWNER")
+.requestMatchers("/api/**").authenticated()                // mọi API còn lại: chỉ cần đăng nhập` },
+  ctl: { cap: 'web/OrderController.java', code: `@Tag(name = "06. Đơn hàng")
+@RestController                          // giá trị trả về -> JSON (Jackson)
+@RequestMapping("/api/orders")
+public class OrderController {
+
+    @PostMapping                                   // POST /api/orders
+    @ResponseStatus(HttpStatus.CREATED)            // thành công trả 201
+    public OrderResponse create(@AuthenticationPrincipal AuthUser me,       // ai đang gọi (từ JWT)
+                                @Valid @RequestBody CreateOrderRequest request) {
+        return orders.create(me, request);         // Controller không viết nghiệp vụ
+    }
+}` },
+  dto: { cap: 'web/dto/OrderDtos.java: @Valid chạy các ràng buộc này TRƯỚC khi vào hàm', code: `public record CreateOrderRequest(
+        @NotNull(message = "chọn tại bàn hoặc mang đi") OrderType orderType,
+        Long tableId,
+        @NotEmpty(message = "chưa chọn món nào") @Size(max = 50) List<@Valid ItemRequest> items,
+        @Size(max = 64) String requestId) { }        // chống gửi trùng
+
+public record ItemRequest(
+        @NotNull(message = "thiếu id món") Long productId,
+        @Min(value = 1, message = "ít nhất 1") @Max(value = 99) int quantity,
+        @Size(max = 200) String note,
+        List<@NotNull Long> optionIds) { }           // KHÔNG có trường giá` },
+  svc: { cap: 'service/OrderService.java (rút gọn)', code: `@Transactional        // cả hàm là 1 giao dịch: lỗi giữa chừng thì không lưu gì
+public OrderResponse create(AuthUser me, CreateOrderRequest r) {
+    CustomerOrder o = new CustomerOrder();
+    if (r.orderType() == OrderType.DINE_IN) {
+        DiningTable t = tables.findById(r.tableId()).filter(DiningTable::isActive)
+                .orElseThrow(() -> ApiException.badRequest("Bàn không tồn tại"));
+        if (orders.existsByTableIdAndStatusIn(t.getId(), OPEN))
+            throw ApiException.conflict(t.getName() + " đang có bill");      // -> 409
+        o.setTable(t);
+    }
+    for (ItemRequest ir : r.items()) o.addItem(newItem(ir));   // GIÁ lấy từ bảng products
+    o.recalculateTotal();
+    orders.saveAndFlush(o);
+    notifications.notifyTeam(me.id(), "Đơn mới · " + where(o), ...);
+    return OrderResponse.of(o);                                // Entity -> DTO
+}` },
+  repo: { cap: 'repository/OrderRepository.java: Spring tự viết SQL từ TÊN HÀM', code: `public interface OrderRepository extends JpaRepository<CustomerOrder, Long> {
+
+    // SELECT COUNT(*) > 0 FROM orders WHERE table_id = ? AND status IN (?)
+    boolean existsByTableIdAndStatusIn(Long tableId, Collection<OrderStatus> statuses);
+
+    // Câu phức tạp: tự viết JPQL theo tên LỚP / TRƯỜNG
+    @Query("SELECT COALESCE(SUM(o.totalAmount), 0) FROM CustomerOrder o WHERE o.paid = true ...")
+    long revenueBetween(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+}
+// save(), findById(), findAll(), delete() có sẵn nhờ JpaRepository` },
+  err: { cap: 'common/GlobalExceptionHandler.java (rút gọn)', code: `@RestControllerAdvice                       // bắt lỗi của MỌI Controller ở 1 chỗ
+public class GlobalExceptionHandler {
+
+    @ExceptionHandler(ApiException.class)                     // lỗi nghiệp vụ code tự ném
+    public ResponseEntity<ApiError> handleApi(ApiException e) {
+        return ResponseEntity.status(e.getStatus())
+                .body(ApiError.of(e.getStatus().value(), e.getStatus().getReasonPhrase(), e.getMessage()));
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)  // DTO sai ràng buộc @Valid
+    public ResponseEntity<ApiError> handleValidation(MethodArgumentNotValidException e) {
+        // -> 400, details = ["items[0].quantity: ít nhất 1", ...]
+    }
+}` },
+  ep: { cap: 'config/SecurityConfig.java: lỗi 401 / 403 cũng trả JSON cùng dạng', code: `.exceptionHandling(e -> e
+        .authenticationEntryPoint((req, res, ex) ->            // chưa đăng nhập
+                writeError(res, json, 401, "Unauthorized", "Bạn cần đăng nhập (token thiếu, sai hoặc đã hết hạn)"))
+        .accessDeniedHandler((req, res, ex) ->                 // đăng nhập rồi nhưng sai vai trò
+                writeError(res, json, 403, "Forbidden", "Bạn không có quyền thực hiện thao tác này")))` },
+  hook: { cap: 'web/SePayController.java + service/SePayService.java (rút gọn)', code: `@PostMapping("/api/payments/sepay/webhook")    // SePay gọi tới, KHÔNG có JWT
+@SecurityRequirements
+public Map<String, Object> webhook(@RequestHeader(value = "Authorization", required = false) String authorization,
+                                   @RequestBody SePayWebhook body) {
+    sePay.handleWebhook(authorization, body);
+    return Map.of("success", true);             // SePay cần đúng câu này
+}
+
+// SePayService.handleWebhook
+if (!MessageDigest.isEqual(sent.getBytes(UTF_8), key.getBytes(UTF_8)))   // so khóa Apikey
+    throw ApiException.unauthorized("Sai khóa webhook SePay");` },
+  hookSvc: { cap: 'service/SePayService.java + OrderService.confirmTransfer', code: `for (OrderResponse o : orders.openOrders())
+    if (!o.paid() && contentHasCode(tx.content(), o.code())) {   // nội dung có mã đơn?
+        orders.confirmTransfer(o.id(), tx.transferAmount(), tx.referenceCode());
+        return;
+    }
+
+@Transactional
+public boolean confirmTransfer(Long id, long amount, String bankRef) {
+    CustomerOrder o = find(id);
+    if (o.isPaid() || o.getStatus().isFinal()) return false;   // gửi lại không ghi 2 lần
+    if (amount < o.getTotalAmount()) { notifications.notifyManagers(...); return false; }
+    o.setPaymentMethod(PaymentMethod.BANK_TRANSFER);
+    o.setPaid(true);                                         // Hibernate tự UPDATE khi giao dịch kết thúc
+    return true;
+}` },
+};
+
+const req = (lines) => ({ cap: 'Request app gửi lên (HTTP)', code: lines });
+
+const SCN = [
+  { id: 'ok', label: 'Mở bill', st: '201', code: 201, stopAt: -1,
+    resp: '{ "id": 42, "code": "DH20261203-0042", "tableName": "Bàn 03",\n  "status": "NEW", "totalAmount": 64000, "items": [ ... ] }',
+    steps: [
+      [req('POST /api/orders\nAuthorization: Bearer eyJhbGciOiJIUzI1NiJ9...\nContent-Type: application/json\n\n{ "orderType": "DINE_IN", "tableId": 3,\n  "items": [ { "productId": 1, "quantity": 2, "note": "ít đá" } ],\n  "requestId": "6f1c2e0a-..." }'), 'Nhân viên chạm Bàn 03, chọn 2 ly, bấm Gửi pha chế. HttpClient tự gắn token, đổi object sang JSON.'],
+      [CODE.jwt, 'Header có "Bearer ...": kiểm tra chữ ký, nạp tài khoản nhanvien, gán vai trò ROLE_STAFF cho request này.'],
+      [CODE.sec, 'Đường dẫn /api/orders khớp luật cuối "/api/**" → chỉ cần đã đăng nhập. Qua.'],
+      [CODE.ctl, 'Spring tìm hàm có @PostMapping trên /api/orders, đổi body JSON thành CreateOrderRequest (@RequestBody), chạy @Valid: đủ dữ liệu. Qua.'],
+      [CODE.svc, 'Bàn 03 đang trống, lấy giá từng món từ CSDL, tính tổng, lưu bill, báo cả quán "Đơn mới · Bàn 03".'],
+      [CODE.repo, 'existsByTableIdAndStatusIn trả false (bàn trống); saveAndFlush INSERT vào bảng orders và order_items.'],
+      [{ cap: 'Không có lỗi: Jackson đổi OrderResponse thành JSON', code: 'HTTP/1.1 201 Created\nContent-Type: application/json' }, 'Không có lỗi nên GlobalExceptionHandler không làm gì. @ResponseStatus(CREATED) cho mã 201.'],
+    ] },
+  { id: 'v400', label: 'Số lượng 0', st: '400', code: 400, stopAt: 3,
+    resp: '{ "status": 400, "error": "Bad Request", "message": "Dữ liệu không hợp lệ",\n  "details": [ "items[0].quantity: ít nhất 1" ] }',
+    steps: [
+      [req('POST /api/orders\nAuthorization: Bearer eyJhbGciOiJIUzI1NiJ9...\n\n{ "orderType": "DINE_IN", "tableId": 3,\n  "items": [ { "productId": 1, "quantity": 0 } ] }'), 'App lỗi (hoặc ai đó gọi thẳng API) gửi số lượng 0.'],
+      [CODE.jwt, 'Token hợp lệ, vai trò ROLE_STAFF.'],
+      [CODE.sec, 'Khớp "/api/**" → đã đăng nhập là được. Qua.'],
+      [CODE.dto, '@Min(1) trên quantity không đạt → Spring ném MethodArgumentNotValidException NGAY, hàm create() không chạy, CSDL không bị đụng tới.'],
+      [CODE.svc, 'Bỏ qua.'], [CODE.repo, 'Bỏ qua.'],
+      [CODE.err, 'handleValidation gom từng trường sai thành mảng details → app hiện đúng chỗ sai.'],
+    ] },
+  { id: 'n401', label: 'Thiếu token', st: '401', code: 401, stopAt: 2,
+    resp: '{ "status": 401, "error": "Unauthorized",\n  "message": "Bạn cần đăng nhập (token thiếu, sai hoặc đã hết hạn)" }',
+    steps: [
+      [req('GET /api/orders/active\n(không có header Authorization)'), 'Gọi API khi chưa đăng nhập, hoặc token đã quá 72 giờ.'],
+      [CODE.jwt, 'Không có "Bearer ..." → không gán người dùng nào, vẫn cho đi tiếp. Filter không tự chặn.'],
+      [CODE.sec, '/api/orders/active khớp "/api/**" cần authenticated, mà request chưa có người dùng → chặn tại đây.'],
+      [CODE.ctl, 'Bỏ qua.'], [CODE.svc, 'Bỏ qua.'], [CODE.repo, 'Bỏ qua.'],
+      [CODE.ep, 'authenticationEntryPoint viết JSON 401. App nhận 401 thì đưa về màn đăng nhập.'],
+    ] },
+  { id: 'r403', label: 'Nhân viên xem doanh thu', st: '403', code: 403, stopAt: 2,
+    resp: '{ "status": 403, "error": "Forbidden",\n  "message": "Bạn không có quyền thực hiện thao tác này" }',
+    steps: [
+      [req('GET /api/stats/dashboard\nAuthorization: Bearer <token của nhanvien>'), 'Đăng nhập bằng nhanvien rồi gọi API thống kê (thử trên Swagger).'],
+      [CODE.jwt, 'Token hợp lệ → người dùng nhanvien, vai trò ROLE_STAFF.'],
+      [CODE.sec, '/api/stats/** chỉ cho OWNER, MANAGER. Đã đăng nhập nhưng sai vai trò → chặn.'],
+      [CODE.ctl, 'Bỏ qua.'], [CODE.svc, 'Bỏ qua.'], [CODE.repo, 'Bỏ qua.'],
+      [CODE.ep, 'accessDeniedHandler trả 403. Khác 401: biết bạn là ai, nhưng bạn không được làm việc này.'],
+    ] },
+  { id: 'c409', label: 'Bàn đang có bill', st: '409', code: 409, stopAt: 4,
+    resp: '{ "status": 409, "error": "Conflict",\n  "message": "Bàn 03 đang có bill, hãy thêm món vào bill đó" }',
+    steps: [
+      [req('POST /api/orders\nAuthorization: Bearer eyJ...\n\n{ "orderType": "DINE_IN", "tableId": 3, "items": [ ... ] }'), 'Máy thứ 2 mở bill cho Bàn 03 trong khi bàn đã có bill.'],
+      [CODE.jwt, 'Token hợp lệ.'], [CODE.sec, 'Đã đăng nhập → qua.'],
+      [CODE.ctl, 'Dữ liệu đúng định dạng → @Valid qua, gọi orders.create().'],
+      [CODE.svc, 'existsByTableIdAndStatusIn = true → throw ApiException.conflict. Vì @Transactional, mọi thứ đã làm trong hàm bị hủy (rollback).'],
+      [CODE.repo, 'Chỉ có câu SELECT kiểm tra; không INSERT gì.'],
+      [CODE.err, 'handleApi đọc status 409 trong ApiException, trả JSON. Dữ liệu đúng nhưng mâu thuẫn với trạng thái hiện tại → 409, không phải 400.'],
+    ] },
+  { id: 'hook', label: 'Webhook SePay', st: '200', code: 200, stopAt: -1,
+    names: { 3: 'SePayController', 4: 'SePayService + OrderService' },
+    resp: '{ "success": true }',
+    steps: [
+      [req('POST /api/payments/sepay/webhook          (SePay gửi, không phải app)\nAuthorization: Apikey khoa-bi-mat-cua-quan\n\n{ "id": 92704, "transferType": "in", "transferAmount": 64000,\n  "content": "MBVCB.123 DH202612030042 CT tu NGUYEN VAN A" }'), 'Khách quét mã VietQR và chuyển khoản. SePay thấy tiền vào tài khoản quán, tự gọi API của mình. Chiều ngược với bình thường.'],
+      [CODE.jwt, 'Header là "Apikey ..." chứ không phải "Bearer ..." → filter bỏ qua, request không có người dùng.'],
+      [CODE.sec, 'Luật riêng: POST /api/payments/sepay/webhook là permitAll. Không có luật này thì bị 401 như tình huống "Thiếu token".'],
+      [CODE.hook, 'Controller nhận JSON của SePay. SePayService tự xác thực: so khóa Apikey với khóa chủ quán đã cài (sai → 401).'],
+      [CODE.hookSvc, 'Tìm bill chưa thu có mã DH202612030042 trong nội dung, đủ tiền → ghi đã thu bằng Chuyển khoản, báo cả quán.'],
+      [CODE.repo, 'Hibernate tự UPDATE bảng orders khi giao dịch kết thúc (dirty checking), không cần gọi save().'],
+      [{ cap: 'Trả cho SePay', code: 'HTTP/1.1 200 OK\n{ "success": true }' }, 'SePay chỉ coi là thành công khi nhận 200 + {"success": true}; gửi lại cùng giao dịch thì bill đã thu nên bỏ qua.'],
+    ] },
+];
+
+let sc = SCN[0], cur = 0, timer = null;
+const $ = (id) => document.getElementById(id);
+
+function stateOf(i) {
+  if (sc.stopAt < 0) return i < cur ? 'done' : 'pass';
+  if (i === sc.stopAt) return 'stop';
+  if (i > sc.stopAt && i < 6) return 'skip';
+  return i < cur ? 'done' : 'pass';
+}
+function renderChips() {
+  $('chips').innerHTML = SCN.map((s) => '<button class="chip" type="button" data-id="' + s.id + '" aria-pressed="' + (s === sc) + '"><span class="st">' + s.st + '</span>' + esc(s.label) + '</button>').join('');
+}
+function render() {
+  $('rail').innerHTML = STATIONS.map((s, i) => {
+    const nm = (sc.names && sc.names[i]) || s.nm;
+    const st = stateOf(i);
+    return '<li><button class="stn ' + st + (i === cur ? ' cur' : '') + '" type="button" data-i="' + i + '" aria-current="' + (i === cur ? 'step' : 'false') + '" aria-label="Trạm ' + (i + 1) + ': ' + esc(nm) + '"><span class="dot">' + (st === 'stop' ? '✕' : i + 1) + '</span><span><span class="nm">' + esc(nm) + '</span><span class="fl">' + esc(s.fl) + '</span></span></button></li>';
+  }).join('');
+  const [blk, what] = sc.steps[cur];
+  const st = stateOf(cur);
+  $('pTitle').textContent = (cur + 1) + '. ' + ((sc.names && sc.names[cur]) || STATIONS[cur].nm);
+  const tag = $('pTag');
+  tag.className = 'tag ' + (st === 'stop' ? 'stop' : st === 'skip' ? 'skip' : 'pass');
+  tag.textContent = st === 'stop' ? 'Dừng ở đây' : st === 'skip' ? 'Không chạy tới' : cur === 6 ? 'Trả kết quả' : 'Đi qua';
+  $('pWhat').textContent = what;
+  $('pCap').textContent = blk.cap;
+  $('pCode').innerHTML = hl(blk.code);
+  const r = $('pResp');
+  r.hidden = cur !== 6;
+  if (cur === 6) r.innerHTML = '<span class="big ' + (sc.code < 300 ? 'ok' : 'bad') + '">' + sc.code + '</span><pre style="flex:1;border-radius:10px">' + hl(sc.resp) + '</pre>';
+  $('pos').textContent = 'Trạm ' + (cur + 1) + '/7';
+  $('prev').disabled = cur === 0;
+  $('next').disabled = cur === 6;
+}
+// Tình huống lỗi: đi tiếp từ trạm dừng thì nhảy thẳng tới trạm trả kết quả (các trạm giữa không chạy tới)
+const skipped = (n) => sc.stopAt >= 0 && n > sc.stopAt && n < 6;
+function next() { let n = cur + 1; if (skipped(n)) n = 6; cur = Math.min(6, n); render(); }
+function prev() { let n = cur - 1; if (skipped(n)) n = sc.stopAt; cur = Math.max(0, n); render(); }
+function stop() { clearInterval(timer); timer = null; $('play').textContent = 'Chạy hết'; }
+$('chips').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (!b) return; stop(); sc = SCN.find((s) => s.id === b.dataset.id); cur = 0; renderChips(); render(); });
+$('rail').addEventListener('click', (e) => { const b = e.target.closest('.stn'); if (!b) return; stop(); cur = +b.dataset.i; render(); });
+$('next').addEventListener('click', () => { stop(); next(); });
+$('prev').addEventListener('click', () => { stop(); prev(); });
+$('play').addEventListener('click', () => {
+  if (timer) { stop(); return; }
+  if (cur === 6) cur = 0;
+  render(); $('play').textContent = 'Dừng';
+  timer = setInterval(() => { if (cur === 6) { stop(); return; } next(); }, 1300);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.target.closest('input,textarea')) return;
+  const r = $('rail').getBoundingClientRect();
+  if (r.bottom < 0 || r.top > innerHeight) return;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { stop(); next(); e.preventDefault(); }
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { stop(); prev(); e.preventDefault(); }
+});
+renderChips(); render();
+
+const ANN = [
+  ['@RestController', 'Lớp xử lý HTTP, giá trị trả về tự đổi thành JSON (= @Controller + @ResponseBody).', 'Mọi file web/*Controller.java'],
+  ['@RequestMapping("/api/orders")', 'Tiền tố đường dẫn chung cho cả lớp.', 'OrderController'],
+  ['@GetMapping / @PostMapping / @PutMapping / @PatchMapping / @DeleteMapping', 'Gắn hàm với phương thức HTTP + đường dẫn.', '@PatchMapping("/{id}/status")'],
+  ['@PathVariable', 'Lấy giá trị nằm TRÊN đường dẫn: /api/orders/{id}.', 'OrderController.get(id)'],
+  ['@RequestParam', 'Lấy tham số sau dấu ?: ?date=2026-12-03, ?q=sữa.', 'OrderController.ofDay(date)'],
+  ['@RequestBody', 'Đổi body JSON thành đối tượng DTO.', 'CreateOrderRequest'],
+  ['@RequestHeader', 'Đọc 1 header của request.', 'SePayController: Authorization: Apikey'],
+  ['@Valid', 'Chạy ràng buộc @NotNull, @Size… của DTO; sai → 400.', 'create(@Valid @RequestBody …)'],
+  ['@NotNull @NotBlank @NotEmpty @Size @Min @Max @Pattern', 'Ràng buộc dữ liệu đặt trên trường của record DTO.', 'web/dto/OrderDtos.java'],
+  ['@ResponseStatus(HttpStatus.CREATED)', 'Đổi mã thành công mặc định 200 thành 201.', 'OrderController.create'],
+  ['@AuthenticationPrincipal', 'Người đang đăng nhập (id, vai trò) lấy từ JWT.', 'AuthUser me'],
+  ['@PreAuthorize("hasAnyRole(…)")', 'Phân quyền cho TỪNG hàm (cần @EnableMethodSecurity).', 'UserController'],
+  ['@Service @Component @Configuration @Bean', 'Cho Spring tạo và quản lý đối tượng (bean), tiêm vào nơi cần.', 'OrderService, SecurityConfig'],
+  ['@Transactional', 'Cả hàm là 1 giao dịch CSDL: lỗi thì rollback, không lưu gì.', 'OrderService.create, confirmTransfer'],
+  ['@Transactional(readOnly = true)', 'Giao dịch chỉ đọc: nhanh hơn, không ghi nhầm.', 'SettingsService.get'],
+  ['@Entity @Table @Column @Id @GeneratedValue', 'Ánh xạ lớp ↔ bảng, trường ↔ cột, khóa chính tự tăng.', 'domain/Product.java'],
+  ['@ManyToOne @OneToMany @JoinColumn', 'Quan hệ giữa bảng qua khóa ngoại.', 'Product.category'],
+  ['@MappedSuperclass', 'Lớp cha chỉ góp cột chung (id, created_at, updated_at), không phải bảng.', 'common/BaseEntity.java'],
+  ['@Query', 'Tự viết câu JPQL (theo tên lớp / trường Java).', 'OrderRepository.revenueBetween'],
+  ['@RestControllerAdvice @ExceptionHandler', 'Bắt lỗi của mọi Controller ở 1 chỗ, đổi thành JSON.', 'common/GlobalExceptionHandler.java'],
+  ['@Async', 'Chạy nền, người dùng không phải chờ.', 'PushSender (gửi FCM)'],
+  ['@Tag @Operation @Parameter @Schema', 'Mô tả cho trang Swagger, không ảnh hưởng chạy.', '@Tag(name = "06. Đơn hàng")'],
+  ['@SecurityRequirements', 'Swagger: API này không cần nút Authorize.', 'webhook SePay, /api/health'],
+  ['@SpringBootApplication', 'Điểm khởi động; tự quét mọi lớp trong gói vn.aicf.mobile.', 'MobileBackendApplication'],
+  ['@Getter @Setter (Lombok)', 'Tự sinh getter / setter lúc biên dịch.', 'domain/*.java'],
+  ['@SpringBootTest @AutoConfigureMockMvc @MockitoBean', 'Kiểm thử: chạy cả app, gọi API giả lập HTTP, thay Firebase bằng bản giả.', 'ApiFlowTest.java'],
+];
+function renderAnn() {
+  const q = $('annQ').value.trim().toLowerCase();
+  const rows = ANN.filter((a) => !q || a.join(' ').toLowerCase().includes(q));
+  $('anns').innerHTML = rows.length ? rows.map((a) => '<div class="ann"><b>' + esc(a[0]) + '</b><p>' + esc(a[1]) + '</p><small>Trong đồ án: ' + esc(a[2]) + '</small></div>').join('') : '<p class="lead">Không có annotation nào khớp "' + esc(q) + '".</p>';
+}
+$('annQ').addEventListener('input', renderAnn); renderAnn();
+
+const QA = [
+  ['REST cơ bản'],
+  ['REST API là gì?', 'Cách thiết kế API: mỗi thứ trong hệ thống là 1 tài nguyên có địa chỉ (/api/orders/7), phương thức HTTP nói muốn làm gì (GET đọc, POST tạo…), dữ liệu trao đổi bằng JSON, mã trạng thái HTTP báo kết quả.', 'docs/api.md, trang Swagger /swagger-ui.html'],
+  ['"Stateless" là gì, đồ án làm thế nào?', 'Máy chủ không nhớ phiên đăng nhập giữa 2 request. Mỗi request tự mang JWT trong header Authorization, máy chủ kiểm tra lại mỗi lần. Nhờ vậy nhiều máy trong quán gọi cùng lúc không lẫn nhau.', 'SecurityConfig: SessionCreationPolicy.STATELESS'],
+  ['PUT khác PATCH thế nào?', 'PUT gửi lại TOÀN BỘ tài nguyên để thay thế (PUT /api/products/5 gửi đủ tên, giá, danh mục). PATCH chỉ sửa 1 phần (PATCH /api/orders/7/status chỉ gửi trạng thái).', 'ProductController (PUT), OrderController.updateStatus (PATCH)'],
+  ['Idempotent là gì? POST có idempotent không?', 'Gọi 1 lần hay nhiều lần kết quả như nhau. GET, PUT, DELETE là idempotent; POST thì không: bấm "Gửi pha chế" 2 lần do mạng chậm sẽ mở 2 bill. Đồ án chống bằng requestId: gửi lại cùng mã thì trả bill cũ.', 'OrderService.create (findByRequestId), bài test sameRequestIdIsSavedOnlyOnce'],
+  ['401 khác 403?', '401: không biết bạn là ai (thiếu / sai / hết hạn token). 403: biết bạn là ai nhưng bạn không có quyền (nhân viên xem doanh thu).', 'SecurityConfig.exceptionHandling'],
+  ['400 khác 409?', '400: dữ liệu gửi lên sai định dạng / ràng buộc (số lượng 0). 409: dữ liệu đúng nhưng mâu thuẫn với trạng thái hiện tại (bàn đã có bill, đơn đã thu tiền).', 'ApiException.badRequest / conflict'],
+  ['Vì sao mở bill trả 201 chứ không phải 200?', '201 Created nghĩa là vừa tạo tài nguyên mới, đúng chuẩn HTTP cho POST tạo mới. Làm bằng @ResponseStatus(HttpStatus.CREATED). Xóa xong trả 204 No Content vì không có gì để trả.', 'OrderController.create, CrudController.delete'],
+  ['Spring Boot'],
+  ['Spring Boot khác Spring thế nào?', 'Spring là bộ framework; Spring Boot cấu hình sẵn: có Tomcat nhúng (chạy java -jar là có máy chủ), "starter" gom thư viện, tự cấu hình theo thư viện có trong dự án và application.yml.', 'pom.xml (spring-boot-starter-web, -data-jpa, -security, -validation)'],
+  ['@RestController khác @Controller?', '@Controller trả về tên trang HTML. @RestController = @Controller + @ResponseBody: giá trị trả về được Jackson đổi thẳng thành JSON.', 'web/*Controller.java'],
+  ['Dependency Injection là gì?', 'Lớp không tự new đối tượng nó cần; khai báo trong constructor, Spring tự truyền vào (tiêm). Dễ thay thế khi kiểm thử (Firebase giả bằng @MockitoBean). Mỗi @Service mặc định chỉ có 1 đối tượng (singleton).', 'OrderService(OrderRepository orders, …)'],
+  ['Vì sao chia Controller - Service - Repository?', 'Mỗi lớp 1 việc: Controller lo HTTP, Service lo nghiệp vụ và giao dịch, Repository lo truy vấn. Đổi 1 lớp không ảnh hưởng lớp khác, 5 người làm 5 nhóm API mà code cùng 1 kiểu.', 'web/, service/, repository/'],
+  ['DTO là gì, sao không trả thẳng Entity?', 'DTO chỉ chứa dữ liệu vào / ra. Trả Entity sẽ lộ trường nội bộ (mật khẩu băm), lỗi vòng lặp JSON do quan hệ 2 chiều, lỗi LAZY. DTO vào còn chặn app gửi những trường không được sửa (giá).', 'web/dto/*Dtos.java, OrderResponse.of(entity)'],
+  ['@PathVariable, @RequestParam, @RequestBody khác nhau?', 'PathVariable: giá trị trên đường dẫn /orders/{id}. RequestParam: sau dấu ?, thường để lọc. RequestBody: cả khối JSON trong thân request, đổi thành DTO.', 'OrderController'],
+  ['Lỗi được xử lý ở đâu?', 'Controller và Service không try-catch. Có lỗi thì throw ApiException.xxx(…); GlobalExceptionHandler (@RestControllerAdvice) bắt mọi lỗi, trả 1 dạng JSON thống nhất.', 'common/GlobalExceptionHandler.java'],
+  ['Swagger lấy tài liệu từ đâu?', 'Thư viện springdoc đọc các Controller lúc chạy (đường dẫn, DTO, annotation @Operation, @Schema) và tự sinh trang /swagger-ui.html + đặc tả OpenAPI /v3/api-docs. Thêm API là trang có ngay.', 'config/OpenApiConfig.java'],
+  ['Cơ sở dữ liệu'],
+  ['JPA / Hibernate làm gì? Repository không viết SQL sao chạy?', 'JPA ánh xạ lớp Java ↔ bảng. Spring Data đọc TÊN HÀM để tự sinh SQL (existsByTableIdAndStatusIn). Câu phức tạp viết JPQL bằng @Query.', 'repository/OrderRepository.java'],
+  ['@Transactional để làm gì?', 'Nhóm thao tác CSDL thành 1 giao dịch: hoặc thành công hết, hoặc không lưu gì. Mở bill gồm lưu bill + từng món; lỗi ở món thứ 3 thì không còn bill "nửa vời".', 'OrderService.create'],
+  ['LAZY và LazyInitializationException?', 'FetchType.LAZY chỉ truy vấn bảng liên quan khi thật sự gọi getter, tránh truy vấn thừa. Nhưng gọi getter sau khi giao dịch đã đóng thì lỗi, nên đổi Entity sang DTO bên trong hàm @Transactional.', 'Product.category, OrderResponse.of'],
+  ['Flyway là gì?', 'Quản lý cấu trúc CSDL theo từng bước V1, V2, V3… Lúc khởi động Flyway chạy các file chưa chạy và ghi vào flyway_schema_history. Đổi bảng = thêm file mới, không sửa file cũ; máy đang có dữ liệu vẫn được nâng cấp.', 'resources/db/migration/'],
+  ['Sao pool kết nối SQLite chỉ có 1?', 'SQLite chỉ cho 1 luồng ghi cùng lúc. Nhiều kết nối sẽ tranh quyền ghi và báo SQLITE_BUSY. 1 kết nối thì request xếp hàng, mỗi giao dịch vài ms.', 'application.yml: maximum-pool-size: 1'],
+  ['Bảo mật'],
+  ['JWT hoạt động thế nào?', 'Đăng nhập đúng → JwtService tạo chuỗi có chữ ký (chứa id người dùng, hạn 72 giờ). App gửi kèm mọi request; JwtAuthFilter kiểm tra chữ ký, nạp người dùng từ CSDL (bị khóa là mất quyền ngay).', 'config/JwtService.java, JwtAuthFilter.java'],
+  ['Mật khẩu lưu thế nào?', 'Băm 1 chiều bằng BCrypt, có muối ngẫu nhiên và chậm có chủ đích, nên lộ CSDL cũng khó dò ra mật khẩu.', 'SecurityConfig.passwordEncoder()'],
+  ['Phân quyền ở mấy tầng?', '3 tầng: theo đường dẫn trong SecurityConfig (cả nhóm API), theo hàm bằng @PreAuthorize, theo dữ liệu trong Service (nhân viên chỉ hủy được bill chưa pha).', 'SecurityConfig, UserController, OrderService'],
+  ['CORS là gì, sao cần?', 'Trình duyệt chặn trang ở nguồn này gọi API ở nguồn khác. App Capacitor chạy ở http://localhost trong điện thoại nên máy chủ phải khai báo cho phép nguồn đó.', 'SecurityConfig.corsConfigurationSource, app.cors-origins'],
+  ['Webhook SePay xác thực thế nào khi không có JWT?', 'Đường dẫn webhook là permitAll; SePayService tự so header "Authorization: Apikey <khóa>" với khóa chủ quán đã cài (so sánh thời gian hằng). Sai → 401. Luôn trả {"success": true} để SePay không gửi lại.', 'service/SePayService.java, docs/Huong-dan-SePay.md'],
+  ['Đồ án & kiểm thử'],
+  ['Kiểm thử API thế nào?', '16 bài JUnit trong ApiFlowTest: khởi động cả app trên file SQLite tạm, gọi API bằng MockMvc như app thật gọi, kiểm tra mã trả về và JSON. Firebase thay bằng bản giả (@MockitoBean), SePay giả bằng HttpServer trong test.', 'backend/src/test/…/ApiFlowTest.java, run.cmd test'],
+  ['Sao giá món do máy chủ tính?', 'Không tin dữ liệu từ app: ai cũng gọi được API với giá tùy ý. DTO chỉ nhận id món, số lượng; Service lấy giá từ bảng products và chụp lại giá lúc gọi vào order_items.', 'OrderService.newItem'],
+];
+let qaHtml = '';
+QA.forEach((q) => { qaHtml += q.length === 1 ? '<div class="grp">' + esc(q[0]) + '</div>' : '<details><summary>' + esc(q[0]) + '</summary><div class="ans"><p>' + esc(q[1]) + '</p><p class="where">Trong code: <code>' + esc(q[2]) + '</code></p></div></details>'; });
+$('qa').innerHTML = qaHtml;
+
+const QZ = [
+  ['Nhân viên đăng nhập đúng rồi gọi GET /api/stats/dashboard. Máy chủ trả mã gì?', ['200', '401', '403', '404'], 2, 'Đã biết là ai (token hợp lệ) nhưng /api/stats/** chỉ cho OWNER, MANAGER → 403.'],
+  ['Gọi GET /api/orders/active không kèm token. Mã trả về?', ['401', '403', '400', '500'], 0, 'Chưa đăng nhập → authenticationEntryPoint trả 401.'],
+  ['Annotation nào đổi body JSON thành DTO?', ['@PathVariable', '@RequestParam', '@RequestBody', '@ResponseBody'], 2, '@RequestBody: Jackson đọc thân request thành CreateOrderRequest.'],
+  ['Muốn @NotNull, @Min trong DTO được kiểm tra, Controller phải có gì?', ['@Transactional', '@Valid trước tham số', '@Service', '@Query'], 1, 'Ràng buộc chỉ chạy khi tham số có @Valid; sai → 400 kèm details.'],
+  ['Mở bill thành công trả mã nào và nhờ đâu?', ['200, mặc định', '201, nhờ @ResponseStatus(HttpStatus.CREATED)', '204, nhờ ResponseEntity', '202, nhờ @Async'], 1, 'POST tạo mới trả 201 Created.'],
+  ['Vì sao CreateOrderRequest không có trường giá?', ['Quên thêm', 'Giá do Service lấy từ CSDL, app không sửa được giá', 'JSON không chứa được số', 'Giá nằm trong JWT'], 1, 'Không tin giá từ app; Service đọc bảng products.'],
+  ['Đổi trạng thái đơn (Bắt đầu pha / Xong) dùng phương thức nào?', ['PUT', 'POST', 'PATCH', 'GET'], 2, 'Chỉ sửa 1 phần của đơn → PATCH /api/orders/{id}/status.'],
+  ['Cần thêm 1 cột vào bảng đã có dữ liệu thật. Làm gì?', ['Sửa file V1__luoc_do_ban_dau.sql', 'Xóa file .db rồi chạy lại', 'Thêm file mới V4__mo_ta.sql', 'Sửa Entity là đủ'], 2, 'Flyway chạy file mới, không sửa file đã chạy (sửa thì Flyway báo lỗi checksum).'],
+  ['@Transactional trên OrderService.create có tác dụng gì?', ['Chạy nhanh hơn', 'Lỗi giữa chừng thì không lưu gì (rollback)', 'Tự trả JSON', 'Kiểm tra quyền'], 1, 'Cả hàm là 1 giao dịch.'],
+  ['Webhook SePay không có JWT. Máy chủ xác thực SePay bằng gì?', ['Không xác thực', 'Mật khẩu chủ quán', 'Header Authorization: Apikey <khóa> so với khóa đã cài', 'Địa chỉ IP người gọi'], 2, 'Đường dẫn permitAll, SePayService tự so khóa; sai → 401.'],
+  ['Xóa bàn thành công trả mã nào?', ['200 kèm bàn đã xóa', '201', '204 No Content', '410'], 2, 'CrudController.delete trả ResponseEntity.noContent().'],
+  ['Lớp nào đổi ApiException thành JSON lỗi?', ['JwtAuthFilter', 'GlobalExceptionHandler (@RestControllerAdvice)', 'OrderRepository', 'ApiFlowTest'], 1, 'Mọi lỗi đi về 1 chỗ, trả cùng 1 dạng JSON.'],
+];
+let qi = 0, answers = [];
+function renderQuiz() {
+  const [q, opts, right, why] = QZ[qi];
+  const picked = answers[qi];
+  $('qcard').innerHTML = '<p class="where">Câu ' + (qi + 1) + '/' + QZ.length + '</p><h3>' + esc(q) + '</h3><div class="opts">' +
+    opts.map((o, i) => '<button class="opt' + (picked !== undefined && i === right ? ' right' : '') + (picked === i && i !== right ? ' wrong' : '') + '" type="button" data-i="' + i + '"' + (picked !== undefined ? ' disabled' : '') + '>' + esc(o) + '</button>').join('') + '</div>' +
+    (picked !== undefined ? '<p class="why"><b>' + (picked === right ? 'Đúng.' : 'Chưa đúng.') + '</b> ' + esc(why) + '</p>' : '') +
+    '<div class="nav" style="padding:14px 0 0;border:0"><button class="btn" type="button" data-q="-1"' + (qi === 0 ? ' disabled' : '') + '>◀ Câu trước</button><button class="btn pri" type="button" data-q="1"' + (qi === QZ.length - 1 ? ' disabled' : '') + '>Câu sau ▶</button></div>';
+  const score = answers.filter((a, i) => a === QZ[i][2]).length;
+  $('qScore').textContent = score + '/' + QZ.length;
+  $('pips').innerHTML = QZ.map((z, i) => '<span class="pip' + (answers[i] === undefined ? '' : answers[i] === z[2] ? ' r' : ' w') + (i === qi ? ' now' : '') + '" title="Câu ' + (i + 1) + '"></span>').join('');
+}
+$('qcard').addEventListener('click', (e) => {
+  const o = e.target.closest('.opt');
+  if (o && answers[qi] === undefined) { answers[qi] = +o.dataset.i; renderQuiz(); return; }
+  const n = e.target.closest('[data-q]');
+  if (n) { qi = Math.max(0, Math.min(QZ.length - 1, qi + +n.dataset.q)); renderQuiz(); }
+});
+$('qReset').addEventListener('click', () => { answers = []; qi = 0; renderQuiz(); });
+renderQuiz();
+}
+</script>
+</body></html>

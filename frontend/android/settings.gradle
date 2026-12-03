@@ -12,3 +12,15 @@ project(':capacitor-cordova-android-plugins').projectDir = new File('./capacitor
     include ":${name}"
     project(":${name}").projectDir = new File(settingsDir, "capacitor-libs/${name}")
 }
+
+// ---- TOÀN BỘ CODE ĐỒ ÁN TRONG 1 CỬA SỔ ANDROID STUDIO (demo + kiểm tra code không cần VS Code) ----
+// :backend  REST API Spring Boot (thư mục backend/). Đọc code có gợi ý, Ctrl+Click; chạy máy chủ bằng cấu hình
+//           "1. Chạy Backend (Spring Boot)". Build chính vẫn là Maven (pom.xml / run.cmd);
+//           backend/build-android-studio.gradle chỉ dùng cho Android Studio.
+// :web      giao diện app (frontend/www: HTML, CSS, JavaScript). Sửa ở đây, bấm Run app là có bản mới
+//           (app/build.gradle tự chép vào assets/public mỗi lần build).
+include ':backend'
+project(':backend').projectDir = new File(settingsDir, '../../backend')
+project(':backend').buildFileName = 'build-android-studio.gradle'
+include ':web'
+project(':web').projectDir = new File(settingsDir, '../www')

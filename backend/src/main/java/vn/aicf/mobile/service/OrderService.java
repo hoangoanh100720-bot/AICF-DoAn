@@ -6,6 +6,7 @@ import vn.aicf.mobile.common.ApiException;
 import vn.aicf.mobile.config.AuthUser;
 import vn.aicf.mobile.domain.CustomerOrder;
 import vn.aicf.mobile.domain.DiningTable;
+import vn.aicf.mobile.domain.ItemStage;
 import vn.aicf.mobile.domain.OrderItem;
 import vn.aicf.mobile.domain.OrderStatus;
 import vn.aicf.mobile.domain.OrderType;
@@ -15,6 +16,7 @@ import vn.aicf.mobile.repository.DiningTableRepository;
 import vn.aicf.mobile.repository.OrderRepository;
 import vn.aicf.mobile.repository.ProductRepository;
 import vn.aicf.mobile.repository.UserRepository;
+import vn.aicf.mobile.web.dto.OrderDtos.AddItemsRequest;
 import vn.aicf.mobile.web.dto.OrderDtos.CreateOrderRequest;
 import vn.aicf.mobile.web.dto.OrderDtos.ItemRequest;
 import vn.aicf.mobile.web.dto.OrderDtos.OrderResponse;
@@ -23,8 +25,10 @@ import vn.aicf.mobile.web.dto.OrderDtos.PayRequest;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -33,9 +37,9 @@ import java.util.UUID;
  * <p>Luồng làm việc trong quán:
  * <ol>
  *   <li>Nhân viên chạm vào bàn trống trên sơ đồ bàn -> chọn món -> {@link #create} (bill ở trạng thái NEW).</li>
- *   <li>Khách gọi thêm -> {@link #addItems}; gọi nhầm -> {@link #removeItem} (chỉ khi món chưa pha).</li>
- *   <li>Pha chế bấm Bắt đầu / Xong, phục vụ bấm Đã mang ra -> {@link #updateStatus}. Bấm Xong thì kho tự trừ nguyên liệu
- *       theo công thức ({@link InventoryService#deductForReadyOrder}).</li>
+ *   <li>Khách gọi thêm -> {@link #addItems}; gọi nhầm -> {@link #removeItem} (chỉ món chưa pha).</li>
+ *   <li>Pha chế bấm Bắt đầu / Xong, phục vụ bấm Đã mang ra -> {@link #updateStatus}. Bấm Xong thì các món chờ pha
+ *       được ghi "đã pha xong" và kho tự trừ nguyên liệu theo công thức ({@link InventoryService#deductForReadyOrder}).</li>
  *   <li>Thu tiền -> {@link #pay}. Đã phục vụ + đã thu tiền = HOÀN TẤT, bàn trống trở lại.</li>
  * </ol>
  *
@@ -43,7 +47,12 @@ import java.util.UUID;
  * <ul>
  *   <li>Giá lấy từ CSDL tại thời điểm gọi món, tổng tiền do backend tính ({@link CustomerOrder#recalculateTotal()}).</li>
  *   <li>Chuyển trạng thái theo luật trong {@link OrderStatus#canMoveTo}; mỗi bàn chỉ có 1 bill đang mở.</li>
- *   <li>Nhân viên chỉ hủy được đơn chưa pha; quản lý / chủ quán hủy được mọi đơn chưa thu tiền.</li>
+ *   <li>Mỗi MÓN có trạng thái riêng ({@link ItemStage}): khách gọi thêm thì cả bill về "Chờ pha" nhưng các ly đã
+ *       mang ra vẫn là "Đã mang ra" - quầy chỉ thấy món mới, không ai bớt được món đã pha.</li>
+ *   <li>Hủy đơn bắt buộc có lý do. Nhân viên chỉ hủy được bill chưa có món nào pha;
+ *       quản lý / chủ quán hủy được mọi bill chưa thu tiền.</li>
+ *   <li>Mở bill / gọi thêm gửi kèm mã chống gửi trùng (requestId): mạng chậm, bấm gửi lại cùng mã thì không thêm lần 2.</li>
+ *   <li>Thu tiền kèm tổng tiền app đang hiện (expectedTotal): bill vừa đổi thì từ chối, không thu thiếu.</li>
  *   <li>Mỗi thay đổi quan trọng gửi thông báo (trong app + FCM) qua {@link NotificationService}.</li>
  * </ul>
  */
@@ -62,26 +71,39 @@ public class OrderService {
     private final UserRepository users;
     private final NotificationService notifications;
     private final InventoryService inventory;
+    private final ProductOptionService options;
 
     public OrderService(OrderRepository orders, ProductRepository products, DiningTableRepository tables,
-                        UserRepository users, NotificationService notifications, InventoryService inventory) {
+                        UserRepository users, NotificationService notifications, InventoryService inventory,
+                        ProductOptionService options) {
         this.orders = orders;
         this.products = products;
         this.tables = tables;
         this.users = users;
         this.notifications = notifications;
         this.inventory = inventory;
+        this.options = options;
     }
 
     /**
      * Mở bill mới. Toàn bộ chạy trong 1 giao dịch: lỗi ở bất kỳ món nào thì không lưu gì cả (tính nguyên tử).
+     * Cùng requestId đã mở bill rồi (app gửi lại vì mạng chậm) -> trả bill đó, không mở bill thứ 2.
+     * Kiểm tra mã TRƯỚC luật "bàn đang có bill" để lần gửi lại của bàn vừa mở nhận đúng bill, không bị báo lỗi.
      */
     @Transactional
     public OrderResponse create(AuthUser me, CreateOrderRequest r) {
+        String requestId = blankToNull(r.requestId());
+        if (requestId != null) {
+            Optional<CustomerOrder> sent = orders.findByRequestId(requestId);
+            if (sent.isPresent()) {
+                return OrderResponse.of(sent.get());
+            }
+        }
         CustomerOrder o = new CustomerOrder();
         o.setCreatedBy(users.getReferenceById(me.id()));
         o.setOrderType(r.orderType());
         o.setNote(blankToNull(r.note()));
+        o.setRequestId(requestId);
 
         // Đơn tại bàn phải chọn bàn đang dùng và bàn đó chưa có bill mở
         if (r.orderType() == OrderType.DINE_IN) {
@@ -132,28 +154,39 @@ public class OrderService {
 
     /**
      * Khách gọi thêm món vào bill đang mở. Nếu đồ của bill đã pha xong (READY / SERVED) thì bill quay về
-     * "Chờ pha" để quầy pha chế thấy có món mới.
+     * "Chờ pha" để quầy pha chế thấy có món mới; các món cũ vẫn giữ trạng thái riêng ("Đã mang ra"...).
+     * Cùng requestId đã thêm rồi (app gửi lại vì mạng chậm) -> trả bill hiện tại, không thêm món lần 2.
      */
     @Transactional
-    public OrderResponse addItems(AuthUser me, Long id, List<ItemRequest> items) {
+    public OrderResponse addItems(AuthUser me, Long id, AddItemsRequest r) {
         CustomerOrder o = find(id);
+        String requestId = blankToNull(r.requestId());
+        if (requestId != null && o.getItems().stream().anyMatch(i -> requestId.equals(i.getRequestId()))) {
+            return OrderResponse.of(o);
+        }
         requireOpen(o);
         if (o.isPaid()) {
             throw ApiException.conflict("Đơn đã thu tiền, hãy mở bill mới cho món gọi thêm");
         }
-        for (ItemRequest ir : items) {
-            o.addItem(newItem(ir));
+        List<OrderItem> added = new ArrayList<>();
+        for (ItemRequest ir : r.items()) {
+            OrderItem item = newItem(ir);
+            item.setRequestId(requestId);
+            o.addItem(item);
+            added.add(item);
         }
         o.recalculateTotal();
         if (o.getStatus() == OrderStatus.READY || o.getStatus() == OrderStatus.SERVED) {
             o.setStatus(OrderStatus.NEW);
         }
-        int size = o.getItems().size();   // các món vừa thêm nằm cuối danh sách
-        notifications.notifyTeam(me.id(), "Gọi thêm · " + where(o), itemsText(o.getItems().subList(size - items.size(), size)), o.getId());
+        notifications.notifyTeam(me.id(), "Gọi thêm · " + where(o), itemsText(added), o.getId());
         return OrderResponse.of(o);
     }
 
-    /** Bớt 1 dòng món gọi nhầm: chỉ khi bill còn "Chờ pha" và chưa thu tiền; bill phải còn ít nhất 1 món. */
+    /**
+     * Bớt 1 dòng món gọi nhầm: chỉ món CHƯA PHA, khi bill còn "Chờ pha" và chưa thu tiền; bill phải còn ít nhất 1 món.
+     * Món đã pha xong / đã mang ra thì không bớt được (đồ đã làm, kho đã trừ) - quản lý hủy cả bill nếu thật sự cần.
+     */
     @Transactional
     public OrderResponse removeItem(Long orderId, Long itemId) {
         CustomerOrder o = find(orderId);
@@ -162,15 +195,28 @@ public class OrderService {
         }
         OrderItem item = o.getItems().stream().filter(i -> i.getId().equals(itemId)).findFirst()
                 .orElseThrow(() -> ApiException.notFound("Đơn không có món #" + itemId));
+        if (item.isMade()) {
+            throw ApiException.conflict("\"" + item.getProductName() + "\" "
+                    + (item.stage() == ItemStage.SERVED ? "đã mang ra cho khách" : "đã pha xong")
+                    + ", không bớt được. Chỉ bớt được món chưa pha.");
+        }
         if (o.getItems().size() == 1) {
             throw ApiException.conflict("Đơn chỉ còn 1 món - hãy hủy đơn thay vì bớt món");
         }
         o.getItems().remove(item);   // orphanRemoval: dòng món bị xóa khỏi CSDL
         o.recalculateTotal();
+        // Vừa bớt món chờ pha cuối cùng (các món còn lại đều đã pha): bill về lại đúng chỗ của các món còn lại
+        if (o.itemsAt(ItemStage.PENDING).isEmpty()) {
+            o.setStatus(o.itemsAt(ItemStage.READY).isEmpty() ? OrderStatus.SERVED : OrderStatus.READY);
+        }
         return OrderResponse.of(o);
     }
 
-    /** Đổi trạng thái theo đúng luật. Hủy đơn: nhân viên chỉ khi đơn chưa pha, quản lý thì mọi đơn chưa thu tiền. */
+    /**
+     * Đổi trạng thái theo đúng luật. Hủy đơn: bắt buộc lý do; nhân viên chỉ khi bill chưa có món nào pha,
+     * quản lý thì mọi đơn chưa thu tiền.
+     * Xong (READY): các món chờ pha được ghi made_at + trừ kho. Đã mang ra (SERVED): các món đã xong được ghi served_at.
+     */
     @Transactional
     public OrderResponse updateStatus(AuthUser me, Long id, OrderStatus target, String cancelReason) {
         CustomerOrder o = find(id);
@@ -185,10 +231,22 @@ public class OrderService {
             if (o.isPaid()) {
                 throw ApiException.conflict("Đơn đã thu tiền, không hủy được");
             }
-            if (!me.isManager() && current != OrderStatus.NEW) {
-                throw ApiException.forbidden("Đồ đã pha, chỉ quản lý hoặc chủ quán được hủy đơn này");
+            if (!me.isManager() && (current != OrderStatus.NEW || o.hasMadeItems())) {
+                throw ApiException.forbidden(current == OrderStatus.NEW
+                        ? "Bill có món đã pha / đã mang ra, chỉ quản lý hoặc chủ quán được hủy. Món gọi thêm chưa pha thì bớt từng món."
+                        : "Đồ đã pha, chỉ quản lý hoặc chủ quán được hủy đơn này");
             }
-            o.setCancelReason(cancelReason == null || cancelReason.isBlank() ? "Hủy bởi " + me.fullName() : cancelReason.trim());
+            String reason = blankToNull(cancelReason);
+            if (reason == null) {
+                throw ApiException.badRequest("Hủy đơn cần ghi lý do (vd. Khách đổi ý, Gọi nhầm món)");
+            }
+            o.setCancelReason(reason);
+        }
+        LocalDateTime now = LocalDateTime.now();
+        List<OrderItem> justMade = target == OrderStatus.READY ? o.itemsAt(ItemStage.PENDING) : List.of();
+        justMade.forEach(i -> i.setMadeAt(now));
+        if (target == OrderStatus.SERVED) {
+            o.itemsAt(ItemStage.READY).forEach(i -> i.setServedAt(now));
         }
         o.setStatus(target);
         completeIfDone(o);
@@ -196,9 +254,9 @@ public class OrderService {
             inventory.deductForReadyOrder(o, me);   // pha xong -> trừ kho theo công thức (mỗi món 1 lần)
         }
 
-        if (target == OrderStatus.READY && !o.getCreatedBy().getId().equals(me.id())) {
+        if (target == OrderStatus.READY && !justMade.isEmpty() && !o.getCreatedBy().getId().equals(me.id())) {
             notifications.notifyUsers(List.of(o.getCreatedBy().getId()), where(o) + " đã xong",
-                    "Mang ra cho khách: " + itemsText(o.getItems()), o.getId());
+                    "Mang ra cho khách: " + itemsText(justMade), o.getId());
         } else if (target == OrderStatus.CANCELLED) {
             notifications.notifyManagers(me.id(), "Đơn " + o.getCode() + " đã hủy",
                     where(o) + " · " + o.getCancelReason() + " (" + me.fullName() + ")", o.getId());
@@ -209,6 +267,8 @@ public class OrderService {
     /**
      * Thu tiền. Tiền mặt có thể nhập tiền khách đưa để app hiện tiền thối (phải >= tổng bill).
      * Bill đã phục vụ thì hoàn tất luôn; chưa phục vụ (vd. đơn mang đi trả trước) thì vẫn mở tới khi giao đồ.
+     * expectedTotal (tổng app đang hiện, cũng là số tiền trong mã VietQR) khác tổng hiện tại -> 409:
+     * trong lúc mở màn Thu tiền có người thêm / bớt món, thu theo số cũ là thu thiếu / thừa.
      */
     @Transactional
     public OrderResponse pay(Long id, PayRequest r) {
@@ -216,6 +276,10 @@ public class OrderService {
         requireOpen(o);
         if (o.isPaid()) {
             throw ApiException.conflict("Đơn " + o.getCode() + " đã thu tiền rồi");
+        }
+        if (r.expectedTotal() != null && r.expectedTotal() != o.getTotalAmount()) {
+            throw ApiException.conflict("Bill vừa thay đổi: tổng bây giờ là " + money(o.getTotalAmount())
+                    + " (màn hình đang là " + money(r.expectedTotal()) + "). Mở lại Thu tiền để thu đúng số tiền.");
         }
         Long received = r.amountReceived();
         if (received != null && r.paymentMethod() == PaymentMethod.CASH && received < o.getTotalAmount()) {
@@ -227,6 +291,36 @@ public class OrderService {
         o.setPaidAt(LocalDateTime.now());
         completeIfDone(o);
         return OrderResponse.of(o);
+    }
+
+    /**
+     * Tiền chuyển khoản ĐÃ VỀ tài khoản quán (SePay báo, xem {@link SePayService}) -> tự ghi "đã thu" bằng Chuyển khoản,
+     * nhân viên không phải bấm xác nhận. Bill đã thu / đã đóng thì bỏ qua (SePay gửi lại 1 giao dịch cũng chỉ ghi 1 lần).
+     * Chuyển THIẾU tiền thì không ghi đã thu, báo chủ quán / quản lý để thu thêm.
+     *
+     * @param amount  số tiền khách chuyển
+     * @param bankRef mã giao dịch ngân hàng (để đối chiếu sao kê)
+     * @return true nếu lần này bill được ghi đã thu
+     */
+    @Transactional
+    public boolean confirmTransfer(Long id, long amount, String bankRef) {
+        CustomerOrder o = find(id);
+        if (o.isPaid() || o.getStatus().isFinal()) {
+            return false;
+        }
+        String ref = bankRef == null || bankRef.isBlank() ? "" : " · mã GD " + bankRef;
+        if (amount < o.getTotalAmount()) {
+            notifications.notifyManagers(null, "Chuyển khoản THIẾU · " + where(o),
+                    "Nhận " + money(amount) + " / bill " + money(o.getTotalAmount()) + ref + ". Kiểm tra và thu thêm.", o.getId());
+            return false;
+        }
+        o.setPaymentMethod(PaymentMethod.BANK_TRANSFER);
+        o.setAmountReceived(null);
+        o.setPaid(true);
+        o.setPaidAt(LocalDateTime.now());
+        completeIfDone(o);
+        notifications.notifyTeam(null, "Đã nhận chuyển khoản · " + where(o), money(amount) + " · " + o.getCode() + ref, o.getId());
+        return true;
     }
 
     // ============================== Hàm phụ ==============================
@@ -244,12 +338,17 @@ public class OrderService {
         if (!p.isAvailable()) {
             throw ApiException.conflict("Món \"" + p.getName() + "\" đang tạm hết");
         }
+        // Tùy chọn (size, topping): kiểm tra áp đúng danh mục, còn bán, nhóm "chọn 1" chỉ 1 lựa chọn; giá do máy chủ tính
+        ProductOptionService.Applied applied = options.resolve(p, ir.optionIds());
         OrderItem item = new OrderItem();
         item.setProduct(p);
         item.setProductName(p.getName());   // chụp lại tên + giá tại thời điểm gọi món
         item.setUnitPrice(p.getPrice());
         item.setQuantity(ir.quantity());
         item.setNote(blankToNull(ir.note()));
+        item.setOptionsText(applied.text());   // chụp lại tên + giá tùy chọn lúc gọi
+        item.setOptionsPrice(applied.price());
+        item.getOptionIds().addAll(applied.ids());
         return item;
     }
 
@@ -269,7 +368,7 @@ public class OrderService {
     }
 
     private static String itemsText(List<OrderItem> items) {
-        return String.join(", ", items.stream().map(i -> i.getQuantity() + " " + i.getProductName()).toList());
+        return String.join(", ", items.stream().map(OrderItem::describe).toList());
     }
 
     static String money(long amount) {

@@ -8,7 +8,7 @@ Phát triển lại từ dự án **AICF** (bản 2.0, lấy từ GitHub `NhatT4
 - **Frontend** (`frontend/`): HTML/CSS/JavaScript thuần (ES Modules, không cần build), chạy được:
   - **PWA**: mở trên trình duyệt điện thoại → "Thêm vào màn hình chính", chạy toàn màn hình.
   - **App Android** đóng gói bằng **Capacitor** (`frontend/android`), lưu dữ liệu cục bộ bằng **SQLite**.
-- **Backend** (`backend/`): **REST API Spring Boot 3 (Java 21)** dùng chung cho mọi thiết bị trong quán – **62 API, 11 nhóm**, CSDL **SQLite**, xác thực **JWT**, **Google Firebase** (đăng ký / đăng nhập / quên mật khẩu bằng email, đăng nhập Google, thông báo đẩy FCM), **Trợ lý AI** dùng lại từ AICF (Gemini / Claude, có chế độ cơ bản khi không có khóa API).
+- **Backend** (`backend/`): **REST API Spring Boot 3 (Java 21)** dùng chung cho mọi thiết bị trong quán – **71 API, 13 nhóm**, CSDL **SQLite**, xác thực **JWT**, **Google Firebase** (đăng ký / đăng nhập / quên mật khẩu bằng email, đăng nhập Google, thông báo đẩy FCM), **Trợ lý AI** dùng lại từ AICF (Gemini / Claude, có chế độ cơ bản khi không có khóa API).
 
 ```
 AICF-DoAn/
@@ -24,8 +24,11 @@ AICF-DoAn/
 │   │   └── web/                 Controller REST + DTO
 │   ├── src/main/resources/
 │   │   ├── application.yml      cấu hình (có chú thích)
-│   │   └── db/schema.sql        LƯỢC ĐỒ SQLITE (chú thích từng bảng, từng cột)
-│   │       db/data.sql          dữ liệu mẫu (thực đơn, bàn)
+│   │   └── db/migration/        LƯỢC ĐỒ SQLITE theo từng bước (Flyway), chú thích từng bảng, từng cột:
+│   │       V1__luoc_do_ban_dau.sql       13 bảng ban đầu
+│   │       V2__trang_thai_tung_mon.sql   trạng thái từng món + mã chống gửi trùng
+│   │       V3__tuy_chon_mon_topping.sql  size / topping (product_options, order_item_options)
+│   │       afterMigrate__du_lieu_mau.sql dữ liệu mẫu (thực đơn, bàn, kho, size / topping)
 │   ├── src/test/…/ApiFlowTest   kiểm thử tích hợp toàn bộ API + Swagger
 │   └── run.cmd
 ├── frontend/
@@ -49,7 +52,8 @@ AICF-DoAn/
     ├── Huong-dan-REST-API-Spring.docx  hướng dẫn đọc / viết REST API bằng Spring Boot
     ├── flows.md                 sơ đồ luồng hoạt động các chức năng (Mermaid)
     ├── database.md              mô tả cơ sở dữ liệu (ERD, từng bảng)
-    └── api.md                   danh sách 62 REST API + ví dụ
+    ├── api.md                   danh sách 71 REST API + ví dụ
+    └── Huong-dan-SePay.md       nối SePay: mã QR thanh toán + tự xác nhận khi tiền về (từng bước)
 ```
 
 ---
@@ -84,30 +88,45 @@ Tài khoản ban đầu (tạo tự động lần đầu chạy; màn đăng nh�
 **Dùng trên điện thoại thật (PWA):** điện thoại và máy tính cùng Wi-Fi → mở `http://<IP máy tính>:8090`.
 
 > **Đã chạy bản cũ (có phần khách)?** Bản này dùng CSDL mới `aicf-ban-hang.db` (cấu trúc bảng đơn hàng khác). Tắt máy chủ cũ rồi chạy lại `run.cmd`; file cũ `aicf-mobile.db` không còn dùng, xóa được.
+>
+> **Nâng cấp CSDL tự động (Flyway):** lần đầu chạy bản có Flyway trên file `aicf-ban-hang.db` đang có dữ liệu, máy chủ tự thêm bảng / cột mới (bước `V2`, `V3`) và size / topping mẫu, **không cần xóa file .db**, dữ liệu cũ giữ nguyên. Đổi cấu trúc bảng về sau: thêm file `V4__mo_ta.sql` vào `backend/src/main/resources/db/migration/`, **không sửa** file `V1`–`V3` đã có (Flyway báo lỗi nếu file đã chạy bị sửa).
 
 ### Kịch bản demo gợi ý
 1. Đăng nhập **nhanvien** → *Bàn*: sơ đồ bàn theo khu vực. Chạm **Bàn 03** → màn chọn món mở ngay: tìm "latte", lọc nhóm, chạm món để thêm (góc ảnh hiện ×2).
 2. **Tắt hẳn app rồi mở lại, chạm lại Bàn 03: các món chọn dở vẫn còn** (phiếu nháp trong SQLite / LocalDb).
-3. *Xem món đã chọn* → ghi chú "ít đá" → *Gửi pha chế* → bill Bàn 03 (Chờ pha), ô bàn chuyển cam.
+3. Chạm **Trà sữa trân châu** → hộp chọn **Size** (chọn 1, Size M chọn sẵn) + **Topping** → chọn Size L + Trân châu → nút ghi "51.000đ" (đã cộng giá topping). *Xem món đã chọn* → ghi chú "ít đá" → *Gửi pha chế* → bill Bàn 03 (Chờ pha) ghi rõ "Size L, Trân châu đường đen", ô bàn chuyển cam.
 4. Mở cửa sổ ẩn danh (hoặc điện thoại thứ 2) đăng nhập **quanly** → chuông có thông báo "Đơn mới · Bàn 03".
 5. *Pha chế* → *Bắt đầu* → *Xong* → sơ đồ bàn báo đỏ "Đồ đã xong · mang ra" → chạm bàn → *Đã mang ra*.
 6. *Thu tiền* → Tiền mặt → bấm "200.000" → app hiện **tiền thối** → *Xác nhận* → bàn trống lại.
 7. *Trợ lý AI*: nhân viên hỏi "Còn bàn trống không?", quản lý hỏi "Doanh thu hôm nay?" (nhân viên hỏi thì bị từ chối).
-8. **quanly** → *Tổng quan* (doanh thu tách tiền mặt / chuyển khoản, biểu đồ 7 ngày, món bán chạy) → *Thực đơn & bàn* thêm món / bàn → *Nhân viên* tạo tài khoản mới.
+8. **quanly** → *Tổng quan* (doanh thu tách tiền mặt / chuyển khoản, biểu đồ 7 ngày, món bán chạy) → *Thực đơn & bàn* thêm món / bàn, thẻ **Topping** thêm size / topping → *Nhân viên* tạo tài khoản mới.
 9. **chu** → *Cài đặt quán & AI*: sửa giờ mở cửa (nhãn "Đang mở cửa" trên thanh trên đổi theo), nhập khóa API AI.
 
 ---
 
 ## 2. App Android – mở bằng Android Studio
 
-**Mở thẳng được, không cần cài Node.js / npm:**
+**Toàn bộ đồ án (app Android + giao diện + backend Spring) mở và chạy trong 1 cửa sổ Android Studio**, không cần VS Code, Node.js hay cài Maven:
 
-1. Chạy backend trước: `cd backend` → `run.cmd` (app Android cần máy chủ này để lấy dữ liệu).
-2. Android Studio → **File → Open** → chọn thư mục **`frontend/android`** (không phải thư mục gốc `AICF-DoAn`).
-3. Chờ Gradle Sync xong (lần đầu tải thư viện mất vài phút).
-4. Chọn máy ảo hoặc điện thoại thật → bấm **Run ▶**.
+1. Android Studio → **File → Open** → chọn thư mục **`frontend/android`** (không phải thư mục gốc `AICF-DoAn`) → *Trust Project*.
+2. Chờ **Gradle Sync** xong (thanh dưới cùng hết chạy). Lần đầu tải thư viện Android + Spring mất 5–10 phút, cần Internet.
+3. **Chạy máy chủ:** ô chọn cấu hình cạnh nút Run ▶ (đang ghi `app`) → chọn **`1. Chạy Backend (Spring Boot)`** → bấm **Run ▶**. Cửa sổ *Run* hiện log; thấy `Started MobileBackendApplication` là xong (Swagger: <http://localhost:8090/swagger-ui.html>). Nút Run của cấu hình này **cứ chạy mãi** là đúng (máy chủ đang mở).
+4. **Chạy app:** đổi ô cấu hình về **`app`** → chọn máy ảo / điện thoại thật → **Run ▶**.
 
 Đăng nhập bằng `nhanvien / nhanvien123` (hoặc `chu / chu123`, `quanly / quanly123`).
+
+**Cây thư mục khi thầy kiểm tra code** (chọn chế độ xem **Project** ở góc trên cây thư mục, thay vì *Android*, để thấy đủ):
+
+| Module | Thư mục thật | Có gì |
+|---|---|---|
+| `app` | `frontend/android/app` | Vỏ Android: `MainActivity.java`, `AndroidManifest.xml`, kiểm thử Espresso `androidTest/LoginScreenTest.java` |
+| `web` | `frontend/www` | **Giao diện app**: `index.html`, `css/`, `js/pages/` (từng màn hình), `js/data/` (gọi REST API, SQLite) |
+| `backend` | `backend` | **REST API Spring Boot**: `src/main/java/vn/aicf/mobile/` (controller, service, entity…), `src/main/resources/application.yml`, `db/migration/*.sql`, kiểm thử `ApiFlowTest` |
+
+- Sửa code `web` hoặc `backend` trong Android Studio là sửa thẳng file gốc. Sửa backend → bấm Stop ■ rồi Run lại `1. Chạy Backend`; sửa giao diện → Run lại `app`.
+- Cấu hình **`3. Kiểm thử Backend (JUnit)`**: chạy 16 bài kiểm thử API ngay trong Android Studio (kết quả xanh / đỏ từng bài).
+- Backend trong Android Studio build bằng Gradle (`backend/build-android-studio.gradle`, khai báo trong `frontend/android/settings.gradle`); ngoài Android Studio vẫn dùng Maven `run.cmd` như cũ. **Chỉ chạy 1 trong 2** (cổng 8090), cả 2 dùng chung CSDL `backend/data/aicf-ban-hang.db`.
+- Code backend báo đỏ ở `getXxx()` / `@Getter`: *Settings → Plugins* → bật **Lombok** (code vẫn build được, chỉ là trình soạn thảo chưa hiểu Lombok).
 
 | Cần biết | |
 |---|---|
@@ -154,8 +173,9 @@ Dùng dự án Firebase khác: tạo dự án tại <https://console.firebase.go
 1. Chủ quán: *Thêm → Cài đặt quán & AI → Tài khoản nhận tiền (VietQR)*: chọn ngân hàng, nhập số tài khoản, tên chủ tài khoản.
 2. Nhân viên thu tiền → chọn **Chuyển khoản** → app hiện mã QR có SẴN đúng số tiền của bill và nội dung = mã đơn (vd `DH202611040007`).
 3. Khách quét bằng app ngân hàng bất kỳ → xác nhận. Nhân viên thấy tiền về đúng số tiền / nội dung → bấm *Xác nhận đã thu*.
+4. **Đã nối SePay** (*Cài đặt quán & AI → Tự xác nhận chuyển khoản (SePay)*): không cần bước 3 – dưới mã QR hiện "Đang chờ tiền về…", tiền về đủ thì app **tự sang "Đã thu tiền"**, cả quán nhận thông báo. Chuyển thiếu → không ghi đã thu, báo chủ quán / quản lý. **Hướng dẫn từng bước: [docs/Huong-dan-SePay.md](docs/Huong-dan-SePay.md)**.
 
-Mã QR được tạo **ngay trên máy chủ** theo chuẩn VietQR của NAPAS (EMVCo, có mã kiểm tra CRC16) và vẽ bằng thư viện ZXing – không gọi dịch vụ ngoài, không cần Internet. Code: `backend/.../service/VietQrService.java`, `frontend/www/js/pages/payment.js`.
+Mã QR được tạo **ngay trên máy chủ** theo chuẩn VietQR của NAPAS (EMVCo, có mã kiểm tra CRC16) và vẽ bằng thư viện ZXing – không gọi dịch vụ ngoài, không cần Internet. Code: `backend/.../service/VietQrService.java`, `frontend/www/js/pages/payment.js`. SePay: `service/SePayService.java` (2 cách: máy chủ hỏi SePay bằng API Token – chạy được ở localhost; hoặc SePay gọi webhook `POST /api/payments/sepay/webhook`), `web/SePayController.java`.
 
 **Kho nguyên liệu** (*Thêm → Kho nguyên liệu*, chủ quán / quản lý)
 - **Tồn kho**: 16 nguyên liệu mẫu, thanh mức còn lại, nhãn *Sắp hết* / *Hết*; chạm 1 nguyên liệu để **Nhập hàng**, **Kiểm kho** (nhập số đếm thực tế, ghi hao hụt), sửa, xem lịch sử.
@@ -166,6 +186,15 @@ Mã QR được tạo **ngay trên máy chủ** theo chuẩn VietQR của NAPAS 
 
 Code: `backend/.../service/InventoryService.java`, `web/IngredientController.java`, `web/RecipeController.java`, bảng `ingredients`, `recipe_items`, `stock_movements`; `frontend/www/js/pages/inventory.js`.
 
+**Size & topping** (theo cách AICF làm: tùy chọn món có giá)
+- Chủ quán / quản lý: *Thêm → Thực đơn & bàn → Topping*: nhóm (Size, Topping…), giá cộng thêm, **nhóm chỉ chọn 1** (Size M / L), áp cho 1 danh mục hoặc mọi món, nguyên liệu trừ kho cho 1 phần (vd trân châu 30 g), đang bán / ngừng bán. Có sẵn 8 tùy chọn mẫu.
+- Nhân viên chạm món có tùy chọn → hộp chọn: nhóm chọn 1 là nút tròn (chọn sẵn lựa chọn đầu còn bán), nhóm chọn nhiều là ô tick; nút ghi giá đã cộng. Cùng món khác size là 2 dòng riêng trên phiếu.
+- Máy chủ **kiểm tra lại và tự tính giá** (tùy chọn áp đúng danh mục, còn bán, nhóm chọn 1 chỉ 1 lựa chọn); bill, màn Pha chế, lịch sử đơn ghi rõ "Size L, Trân châu đường đen"; tên + giá tùy chọn được chụp lại lúc gọi.
+- **Hết topping**: ngừng bán, hoặc kho còn ít hơn 1 phần → hiện "Hết", không chọn được. Quầy bấm *Xong* → trừ kho cả công thức món và nguyên liệu của topping. Tùy chọn đã có trong đơn thì không xóa được (chỉ ngừng bán).
+- Trợ lý AI: hỏi *"Có topping gì?"* (công cụ `get_options`).
+
+Code: `backend/.../service/ProductOptionService.java`, `web/ProductOptionController.java`, bảng `product_options`, `order_item_options`; `frontend/www/js/pages/options.js` (hộp chọn), `picker.js`, `manage.js` (thẻ Topping).
+
 ---
 
 ## 4. Trợ lý AI (tận dụng từ dự án AICF)
@@ -173,7 +202,7 @@ Code: `backend/.../service/InventoryService.java`, `web/IngredientController.jav
 Giữ nguyên kiến trúc Trợ lý AI của AICF, rút gọn cho đồ án:
 
 - `LlmProvider` (mẫu **Strategy**): `GeminiProvider` (REST) và `ClaudeProvider` (SDK chính thức `anthropic-java`, model mặc định `claude-opus-5-5`). Thêm hãng AI mới = thêm 1 lớp.
-- `AiToolRegistry`: AI **không tự bịa số liệu** mà gọi "công cụ" đọc dữ liệu thật: `get_menu`, `get_shop_info`, `get_open_orders`, `get_table_status` (mọi vai trò), `get_sales_summary` (chỉ chủ quán / quản lý – kiểm tra quyền 2 lớp).
+- `AiToolRegistry`: AI **không tự bịa số liệu** mà gọi "công cụ" đọc dữ liệu thật: `get_menu`, `get_options` (size, topping), `get_shop_info`, `get_open_orders`, `get_table_status`, `get_inventory` (mọi vai trò), `get_sales_summary` (chỉ chủ quán / quản lý – kiểm tra quyền 2 lớp).
 - `OfflineAssistant`: **chế độ cơ bản** trả lời theo từ khóa khi chưa có khóa API hoặc AI đang lỗi → demo không cần Internet.
 - Lịch sử chat lưu trong bảng `chat_messages`.
 
@@ -186,7 +215,7 @@ Bật AI thật: đăng nhập **chu** → *Thêm → Cài đặt quán & AI* �
 ### Backend – phân lớp
 ```
 Controller (web)  →  Service  →  Repository  →  Entity  ⇄  SQLite
-     DTO + @Valid      nghiệp vụ    Spring Data JPA   @Entity    schema.sql
+     DTO + @Valid      nghiệp vụ    Spring Data JPA   @Entity    db/migration (Flyway)
 ```
 | Thành phần tái sử dụng | Dùng lại ở |
 |---|---|
@@ -194,7 +223,7 @@ Controller (web)  →  Service  →  Repository  →  Entity  ⇄  SQLite
 | `common/CrudController<REQ, RES>`: sinh sẵn 5 API REST chuẩn | `CategoryController`, `ProductController`, `TableController` (chỉ khai báo đường dẫn) |
 | `common/BaseEntity`: `id`, `created_at`, `updated_at` tự điền | mọi Entity có 3 cột này |
 | `common/GlobalExceptionHandler` + `ApiException`: mọi lỗi trả cùng 1 dạng JSON | toàn bộ API |
-| `OrderStatus.canMoveTo()`: luật chuyển trạng thái bill đặt ở 1 chỗ | API đơn hàng, Trợ lý AI |
+| `OrderStatus.canMoveTo()`: luật chuyển trạng thái bill đặt ở 1 chỗ; `ItemStage` (`OrderItem.stage()`): trạng thái từng món (Chờ pha / Xong / Đã mang ra) | API đơn hàng, màn Pha chế, bill, Trợ lý AI |
 | `Role.isManager()` + `SecurityConfig`: phân quyền 3 vai trò tập trung | toàn bộ API |
 | `NotificationService`: lưu hộp thư + đẩy FCM (`notifyTeam`, `notifyManagers`, `notifyUsers`) | mở bill, gọi thêm, pha xong, hủy đơn |
 
@@ -212,11 +241,11 @@ Controller (web)  →  Service  →  Repository  →  Entity  ⇄  SQLite
 
 | Lệnh | Kiểm tra |
 |---|---|
-| `cd backend && run.cmd test` | 12 bài kiểm thử tích hợp (JUnit + MockMvc trên SQLite thật): **đăng ký / đăng nhập Firebase** (Firebase giả lập), **kho nguyên liệu** (trừ kho khi pha xong, nhập hàng, kiểm kho, báo sắp hết, gợi ý nhập, công thức), **VietQR** (cấu trúc mã + CRC16), phân quyền 3 vai trò, vòng bán hàng tại bàn đầy đủ (mở bill, gọi thêm, bớt món, pha chế, thu tiền + tiền thối), mang đi trả trước, luật hủy đơn, quản lý tài khoản, CRUD, Trợ lý AI, giờ mở cửa, **Swagger đủ 62 API / 11 nhóm** |
-| `cd frontend && node tests/kho-vietqr.mjs` | 16 bước trên Chrome: cài tài khoản nhận tiền → thu tiền Chuyển khoản hiện mã VietQR đúng số tiền → quầy bấm Xong trừ kho → Kho nguyên liệu (gợi ý nhập hàng, nhập hàng, công thức, lịch sử) → Trợ lý AI trả lời về kho. Chạy xong tự trả lại tài khoản nhận tiền như cũ |
+| `cd backend && run.cmd test` | 16 bài kiểm thử tích hợp (JUnit + MockMvc trên SQLite thật, CSDL tạo bằng Flyway như khi chạy thật): **đăng ký / đăng nhập Firebase** (Firebase giả lập), **kho nguyên liệu** (trừ kho khi pha xong, nhập hàng, kiểm kho, báo sắp hết, gợi ý nhập, công thức, không xóa nguyên liệu đã có lịch sử), **VietQR** (cấu trúc mã + CRC16), **SePay** (webhook sai khóa bị chặn, chuyển thiếu không ghi đã thu, chuyển đủ tự ghi đã thu, gửi lại không trùng, hỏi SePay bằng API Token qua "SePay giả"), phân quyền 3 vai trò, vòng bán hàng tại bàn đầy đủ (mở bill, gọi thêm, bớt món, pha chế, thu tiền + tiền thối), **gọi thêm sau khi đã mang ra** (mỗi món giữ trạng thái riêng, không bớt / hủy được món đã pha, thu tiền theo tổng cũ bị từ chối), **chống gửi trùng** (gửi lại cùng `requestId` không mở bill / thêm món lần 2), **size / topping** (giá cộng thêm, nhóm chọn 1, áp đúng danh mục, hết topping, trừ kho topping, không xóa tùy chọn đã có trong đơn), mang đi trả trước, luật hủy đơn (bắt buộc lý do), quản lý tài khoản, CRUD, Trợ lý AI, giờ mở cửa, **Swagger đủ 71 API / 13 nhóm** |
+| `cd frontend && node tests/kho-vietqr.mjs [--base=http://localhost:8090]` | 16 bước trên Chrome: cài tài khoản nhận tiền → thu tiền Chuyển khoản hiện mã VietQR đúng số tiền → quầy bấm Xong trừ kho → Kho nguyên liệu (gợi ý nhập hàng, nhập hàng, công thức, lịch sử) → Trợ lý AI trả lời về kho. Chạy xong tự trả lại tài khoản nhận tiền như cũ. **Lưu ý:** bài này tạo đơn và nhập kho thật trên máy chủ được chỉ tới |
 | `cd frontend && node tests/auth.mjs` | 14 bước: màn đăng nhập, Quên mật khẩu, Đăng ký (thêm `--email= --password=` để làm thật với Firebase) |
 | Android Studio: chuột phải `frontend/android/app/src/androidTest/.../LoginScreenTest.java` → **Run** (hoặc `cd frontend/android` → `gradlew :app:connectedDebugAndroidTest`) | 6 bài kiểm thử giao diện Espresso trên máy ảo: màn hình chính là màn đăng nhập, đăng nhập, báo lỗi khi bỏ trống, mở Quên mật khẩu, mở Đăng ký, kiểm tra nhập lại mật khẩu. Bài đăng nhập cần backend đang chạy |
-| `cd frontend && node tests/e2e.mjs http://localhost:8090` | 48 bước kiểm thử giao diện trên Chrome ẩn (cỡ màn hình điện thoại), chụp ảnh từng màn vào `tests/ket-qua/` – dùng làm hình minh họa báo cáo |
+| `cd frontend && node tests/e2e.mjs http://localhost:8090` | 58 bước kiểm thử giao diện trên Chrome ẩn (cỡ màn hình điện thoại), chụp ảnh từng màn vào `tests/ket-qua/` – dùng làm hình minh họa báo cáo. Có các bước: gọi thêm sau khi mang ra (quầy chỉ thấy món mới), bill đổi lúc đang thu tiền, hủy đơn phải chọn lý do, chọn Size L + topping (giá cộng đúng, bill ghi topping), thẻ Topping ở trang quản lý |
 
 ---
 

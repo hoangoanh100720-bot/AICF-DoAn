@@ -4,11 +4,13 @@ import vn.aicf.mobile.service.InventoryService;
 import org.springframework.stereotype.Component;
 import vn.aicf.mobile.config.AuthUser;
 import vn.aicf.mobile.service.OrderService;
+import vn.aicf.mobile.service.ProductOptionService;
 import vn.aicf.mobile.service.ProductService;
 import vn.aicf.mobile.service.SettingsService;
 import vn.aicf.mobile.service.StatsService;
 import vn.aicf.mobile.service.TableService;
 import vn.aicf.mobile.web.dto.CatalogDtos.ProductResponse;
+import vn.aicf.mobile.web.dto.OptionDtos.OptionResponse;
 import vn.aicf.mobile.web.dto.OrderDtos.OrderResponse;
 
 import java.text.Normalizer;
@@ -34,11 +36,13 @@ public class OfflineAssistant {
     private final SettingsService settings;
     private final TableService tables;
     private final InventoryService inventory;
+    private final ProductOptionService options;
 
     public OfflineAssistant(ProductService products, OrderService orders, StatsService stats, SettingsService settings,
-                            TableService tables, InventoryService inventory) {
+                            TableService tables, InventoryService inventory, ProductOptionService options) {
         this.tables = tables;
         this.inventory = inventory;
+        this.options = options;
         this.products = products;
         this.orders = orders;
         this.stats = stats;
@@ -48,6 +52,11 @@ public class OfflineAssistant {
     /** Trả lời 1 câu hỏi dựa trên từ khóa (đã bỏ dấu tiếng Việt để so khớp dễ hơn). */
     public String answer(AuthUser user, String message) {
         String q = normalize(message);
+        // Hỏi topping kiểm tra ĐẦU TIÊN: "topping" chứa chữ "top" (món bán chạy), "topping nào còn bán" chứa "con ban" (bàn trống)
+        // (không dùng "thêm gì" / "trân châu": "nên nhập thêm gì", "còn trân châu không" là hỏi KHO)
+        if (containsAny(q, "topping", "size", "tuy chon")) {
+            return toppings();
+        }
         if (containsAny(q, "doanh thu", "ban duoc", "thu duoc", "ban chay", "nhieu nhat", "top") && !user.isManager()) {
             return "Số liệu doanh thu chỉ chủ quán và quản lý xem được.";
         }
@@ -103,6 +112,23 @@ public class OfflineAssistant {
         }
         StringBuilder sb = new StringBuilder("Thực đơn hôm nay:\n");
         byCategory.forEach((cat, list) -> sb.append("\n").append(cat).append(":\n").append(String.join("\n", list)).append("\n"));
+        return sb.toString().trim();
+    }
+
+    /** Size, topping theo nhóm: áp cho món nào, giá cộng thêm, đang hết không. */
+    private String toppings() {
+        Map<String, List<String>> byGroup = new LinkedHashMap<>();
+        for (OptionResponse o : options.findAll(Map.of())) {
+            if (o.available()) {
+                byGroup.computeIfAbsent(o.groupName() + (o.categoryName() == null ? "" : " (" + o.categoryName() + ")"), k -> new ArrayList<>())
+                        .add("• " + o.name() + (o.price() > 0 ? " +" + money(o.price()) : "") + (o.soldOut() ? " - đang hết" : ""));
+            }
+        }
+        if (byGroup.isEmpty()) {
+            return "Quán chưa có size / topping nào. Chủ quán thêm ở Thực đơn & bàn → Topping.";
+        }
+        StringBuilder sb = new StringBuilder("Size & topping (giá cộng thêm vào món):\n");
+        byGroup.forEach((g, list) -> sb.append("\n").append(g).append(":\n").append(String.join("\n", list)).append("\n"));
         return sb.toString().trim();
     }
 

@@ -1,9 +1,12 @@
 -- =============================================================================
 -- LƯỢC ĐỒ CƠ SỞ DỮ LIỆU SQLITE - AICF Coffee Mobile
+-- BƯỚC 1 (V1) CỦA FLYWAY: 13 bảng ban đầu của app.
 -- -----------------------------------------------------------------------------
--- File này chạy MỖI LẦN backend khởi động (spring.sql.init.mode=always).
--- Mọi lệnh đều là "CREATE ... IF NOT EXISTS" nên chạy lại nhiều lần vẫn an toàn,
--- dữ liệu cũ không bị xóa.
+-- Flyway chạy file này 1 LẦN cho mỗi CSDL rồi ghi vào bảng flyway_schema_history.
+-- KHÔNG sửa file này nữa: muốn đổi bảng thì thêm file mới V2__..., V3__... (xem V2 để biết cách viết).
+-- Các cột thêm ở bước sau được ghi chú tại bảng tương ứng bên dưới ("thêm ở V2").
+-- Mọi lệnh đều là "CREATE ... IF NOT EXISTS": CSDL tạo từ bản cũ (trước khi dùng Flyway) đã có bảng
+-- thì lệnh không làm gì, dữ liệu cũ không bị xóa (application.yml: baseline-version 0).
 --
 -- Quy ước chung:
 --   * Khóa chính: id INTEGER PRIMARY KEY AUTOINCREMENT (SQLite tự tăng, không dùng lại id đã xóa).
@@ -140,6 +143,7 @@ CREATE TABLE IF NOT EXISTS orders (
     cancel_reason   TEXT,                               -- lý do hủy (nếu có)
     created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     updated_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    -- thêm ở V2: request_id (mã chống gửi trùng khi mở bill)
 );
 CREATE INDEX IF NOT EXISTS idx_orders_creator ON orders (created_by);
 CREATE INDEX IF NOT EXISTS idx_orders_status  ON orders (status);
@@ -162,6 +166,7 @@ CREATE TABLE IF NOT EXISTS order_items (
     unit_price   INTEGER NOT NULL CHECK (unit_price >= 0), -- đơn giá lúc đặt
     quantity     INTEGER NOT NULL CHECK (quantity > 0),  -- số lượng
     note         TEXT                                  -- ghi chú riêng cho món: 'ít đá', 'không đường'...
+    -- thêm ở V2: made_at (lúc pha xong), served_at (lúc mang ra), request_id (mã chống gửi trùng khi gọi thêm)
 );
 CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items (order_id);
 
@@ -270,6 +275,8 @@ CREATE TABLE IF NOT EXISTS stock_movements (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     ingredient_id INTEGER NOT NULL
                   REFERENCES ingredients (id) ON DELETE CASCADE,
+                  -- InventoryService KHÔNG cho xóa nguyên liệu đã có lịch sử (giữ số liệu báo cáo / dự báo),
+                  -- nên CASCADE chỉ xảy ra khi sửa tay CSDL
     change_qty    REAL    NOT NULL,                     -- âm = xuất, dương = nhập
     reason        TEXT    NOT NULL CHECK (reason IN ('SALE', 'IMPORT', 'ADJUST')),
     order_item_id INTEGER

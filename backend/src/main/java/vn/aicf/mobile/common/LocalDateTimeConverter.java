@@ -10,7 +10,7 @@ import java.time.format.DateTimeFormatter;
  * Chuyển LocalDateTime (Java) <-> TEXT 'yyyy-MM-dd HH:mm:ss' (SQLite).
  *
  * <p>Vì sao cần: SQLite không có kiểu ngày giờ. Nếu để driver tự lưu, nó có thể ghi số mili-giây,
- * khó đọc khi mở file .db và lệch với giá trị mặc định datetime('now','localtime') trong schema.sql.
+ * khó đọc khi mở file .db và lệch với giá trị mặc định datetime('now','localtime') trong db/migration/V1__luoc_do_ban_dau.sql.
  * Lớp này bảo đảm mọi cột ngày giờ đều cùng một định dạng chữ, đọc được bằng mắt, và
  * so sánh theo chữ cũng đúng thứ tự thời gian (dùng cho thống kê theo ngày).
  *

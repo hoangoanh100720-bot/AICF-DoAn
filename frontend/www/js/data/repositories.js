@@ -26,24 +26,30 @@ export function createCrudRepository(resource) {
 export const categoryRepo = createCrudRepository('categories');
 export const tableRepo = createCrudRepository('tables');
 
+/** Tùy chọn món có giá (size, topping): 5 hàm CRUD dùng chung; danh sách kèm soldOut (đang hết). */
+export const optionRepo = createCrudRepository('product-options');
+
+const OPTIONS_CACHE_KEY = 'cache.options';
+
 /** Món: thêm khả năng xem thực đơn khi mất mạng (lưu bản sao vào LocalDb / SQLite). */
 const productCrud = createCrudRepository('products');
 export const productRepo = {
   ...productCrud,
   /**
-   * Lấy thực đơn: có mạng thì lấy từ máy chủ và lưu bản sao; mất mạng thì trả bản sao.
-   * @returns {Promise<{items: object[], offline: boolean}>}
+   * Lấy thực đơn + size / topping: có mạng thì lấy từ máy chủ và lưu bản sao; mất mạng thì trả bản sao.
+   * @returns {Promise<{items: object[], options: object[], offline: boolean}>}
    */
   async menu() {
     try {
-      const items = await productCrud.list();   // GET /api/products (cần đăng nhập)
+      const [items, options] = await Promise.all([productCrud.list(), optionRepo.list()]);   // GET /api/products, /api/product-options
       localDb.cacheProducts(items).catch(() => { /* lưu thất bại không ảnh hưởng hiển thị */ });
-      return { items, offline: false };
+      localDb.kvSet(OPTIONS_CACHE_KEY, options).catch(() => { /* như trên */ });
+      return { items, options, offline: false };
     } catch (e) {
       if (e.status !== 0) throw e;
       const cached = await localDb.cachedProducts();
       if (!cached.length) throw e;
-      return { items: cached, offline: true };
+      return { items: cached, options: (await localDb.kvGet(OPTIONS_CACHE_KEY)) || [], offline: true };
     }
   },
 };
@@ -64,15 +70,20 @@ export const userRepo = {
 };
 
 export const orderRepo = {
-  create: (data) => api.post('/api/orders', data),                       // mở bill mới
+  create: (data) => api.post('/api/orders', data),                       // mở bill mới { orderType, tableId, items, requestId }
   active: () => api.get('/api/orders/active'),                           // bill đang mở
   ofDay: (date) => api.get('/api/orders', { date }),                     // lịch sử 1 ngày
   get: (id) => api.get(`/api/orders/${id}`),
-  addItems: (id, items) => api.post(`/api/orders/${id}/items`, { items }), // gọi thêm món
+  // gọi thêm món; requestId = mã chống gửi trùng của phiếu (data/cart.js)
+  addItems: (id, items, requestId) => api.post(`/api/orders/${id}/items`, { items, requestId }),
   removeItem: (id, itemId) => api.delete(`/api/orders/${id}/items/${itemId}`),
+  // hủy đơn (status = CANCELLED) bắt buộc cancelReason
   setStatus: (id, status, cancelReason) => api.patch(`/api/orders/${id}/status`, { status, cancelReason }),
-  pay: (id, paymentMethod, amountReceived) => api.post(`/api/orders/${id}/pay`, { paymentMethod, amountReceived }),
+  // expectedTotal = tổng tiền đang hiện trên màn Thu tiền; bill vừa đổi thì máy chủ trả 409
+  pay: (id, paymentMethod, amountReceived, expectedTotal) =>
+    api.post(`/api/orders/${id}/pay`, { paymentMethod, amountReceived, expectedTotal }),
   vietQr: (id) => api.get(`/api/orders/${id}/vietqr`),                  // mã VietQR đúng số tiền của bill
+  sepayCheck: (id) => api.post(`/api/payments/sepay/check/${id}`),       // SePay: tiền chuyển khoản về chưa
 };
 
 export const chatRepo = {
@@ -103,6 +114,8 @@ export const settingsRepo = {
   updateAi: (data) => api.put('/api/settings/ai', data),
   bank: () => api.get('/api/settings/bank'),                 // tài khoản nhận tiền (VietQR)
   updateBank: (data) => api.put('/api/settings/bank', data),
+  sepay: () => api.get('/api/settings/sepay'),               // SePay: tự xác nhận khi tiền về
+  updateSepay: (data) => api.put('/api/settings/sepay', data),
 };
 
 /** Kho nguyên liệu: 5 hàm CRUD dùng chung + nhập hàng, kiểm kho, lịch sử, gợi ý nhập. */

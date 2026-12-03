@@ -6,11 +6,13 @@ import org.springframework.stereotype.Component;
 import vn.aicf.mobile.common.ApiException;
 import vn.aicf.mobile.config.AuthUser;
 import vn.aicf.mobile.service.OrderService;
+import vn.aicf.mobile.service.ProductOptionService;
 import vn.aicf.mobile.service.ProductService;
 import vn.aicf.mobile.service.SettingsService;
 import vn.aicf.mobile.service.StatsService;
 import vn.aicf.mobile.service.TableService;
 import vn.aicf.mobile.web.dto.CatalogDtos.ProductResponse;
+import vn.aicf.mobile.web.dto.OptionDtos.OptionResponse;
 import vn.aicf.mobile.web.dto.OrderDtos.OrderResponse;
 
 import java.time.LocalDate;
@@ -25,6 +27,7 @@ import java.util.Map;
  * <pre>
  *   Tên công cụ          Ai dùng được         Trả về
  *   get_menu             mọi người            thực đơn: danh mục, tên món, giá, còn bán không
+ *   get_options          mọi người            size, topping: giá cộng thêm, áp cho danh mục nào, đang hết không
  *   get_shop_info        mọi người            tên quán, địa chỉ, giờ mở cửa
  *   get_open_orders      mọi người            các bill đang mở (bàn nào, món gì, đang ở bước nào)
  *   get_table_status     mọi người            bàn nào trống, bàn nào đang có khách
@@ -40,12 +43,19 @@ public class AiToolRegistry {
     private final Map<String, AiTool> tools = new LinkedHashMap<>();
 
     public AiToolRegistry(ProductService products, OrderService orders, StatsService stats, SettingsService settings,
-                          TableService tables, InventoryService inventory) {
+                          TableService tables, InventoryService inventory, ProductOptionService options) {
         register(new AiTool("get_menu",
                 "Lấy thực đơn của quán (tên món, danh mục, giá bằng đồng, mô tả, còn bán hay tạm hết). "
                         + "Dùng khi cần biết có món gì, giá bao nhiêu, món nào tạm hết, để tư vấn món cho khách.",
                 "{}", false,
                 (args, user) -> products.findAll().stream().map(AiToolRegistry::menuItem).toList()));
+
+        register(new AiTool("get_options",
+                "Lấy các tùy chọn có giá khi gọi món: size, topping (nhóm, tên, giá cộng thêm bằng đồng, áp cho danh mục nào "
+                        + "- trống là mọi món, nhóm chỉ chọn 1 hay chọn nhiều, đang hết không). Dùng khi hỏi có topping gì, size L bao nhiêu.",
+                "{}", false,
+                (args, user) -> options.findAll(Map.of()).stream().filter(OptionResponse::available)
+                        .map(AiToolRegistry::optionItem).toList()));
 
         register(new AiTool("get_shop_info",
                 "Lấy tên quán, địa chỉ và giờ mở cửa.",
@@ -152,6 +162,17 @@ public class AiToolRegistry {
         return m;
     }
 
+    private static Map<String, Object> optionItem(OptionResponse o) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("group", o.groupName());
+        m.put("name", o.name());
+        m.put("extraPrice", o.price());
+        m.put("forCategory", o.categoryName() == null ? "mọi món" : o.categoryName());
+        m.put("chooseOne", o.singleChoice());
+        m.put("soldOut", o.soldOut());
+        return m;
+    }
+
     private static Map<String, Object> orderBrief(OrderResponse o) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("code", o.code());
@@ -160,7 +181,8 @@ public class AiToolRegistry {
         m.put("table", o.tableName() == null ? "mang đi" : o.tableName());
         m.put("paid", o.paid());
         m.put("createdAt", o.createdAt().toString());
-        m.put("items", o.items().stream().map(i -> i.quantity() + " x " + i.productName()).toList());
+        m.put("items", o.items().stream().map(i -> i.quantity() + " x " + i.productName()
+                + (i.optionsText() == null ? "" : " (" + i.optionsText() + ")")).toList());
         return m;
     }
 

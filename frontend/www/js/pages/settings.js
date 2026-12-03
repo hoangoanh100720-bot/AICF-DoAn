@@ -2,6 +2,7 @@
  * CÀI ĐẶT QUÁN & AI (chỉ chủ quán):
  *  - Thông tin quán: PUT /api/settings/shop (tên quán hiện trên thanh trên + màn đăng nhập; giờ mở cửa -> nhãn "Đang mở cửa")
  *  - Tài khoản nhận tiền (VietQR): PUT /api/settings/bank -> màn Thanh toán hiện mã QR chuyển khoản đúng số tiền
+ *  - SePay: PUT /api/settings/sepay (API Token / khóa webhook) -> tiền chuyển khoản về thì app tự báo "Đã thu"
  *  - Trợ lý AI: chọn Gemini / Claude, model, khóa API (PUT /api/settings/ai). Máy chủ không bao giờ trả lại khóa,
  *    chỉ cho biết đã nhập hay chưa; để trống ô khóa = giữ khóa cũ.
  */
@@ -39,8 +40,9 @@ export function render() {
     let shop;
     let ai;
     let bank;
+    let sepay;
     try {
-      [shop, ai, bank] = await Promise.all([settingsRepo.shop(), settingsRepo.ai(), settingsRepo.bank()]);
+      [shop, ai, bank, sepay] = await Promise.all([settingsRepo.shop(), settingsRepo.ai(), settingsRepo.bank(), settingsRepo.sepay()]);
     } catch (err) {
       mount(box, errorState(err, load));
       return;
@@ -65,6 +67,7 @@ export function render() {
       h('div', { class: 'st-alert ' + (bank.configured ? 'ok' : 'info') }, h('span', null, bank.configured
         ? 'Mã VietQR đang bật: ' + bank.bankName + ' · ' + bank.accountNo + '.'
         : 'Chưa có tài khoản nhận tiền: màn Thanh toán chưa hiện mã VietQR.')),
+      sepaySection(sepay, load),
       h('div', { class: 'st-alert ' + (shop.aiMode === 'LLM' ? 'ok' : 'warn') }, h('span', null, shop.aiMode === 'LLM'
         ? 'Trợ lý đang dùng AI thật.'
         : 'Trợ lý đang ở chế độ cơ bản (trả lời theo từ khóa). Nhập khóa API để dùng AI thật.')),
@@ -79,6 +82,38 @@ export function render() {
   }
   load();
   return h('section', { 'aria-label': 'Cài đặt' }, toolbar('Cài đặt quán & AI'), box);
+}
+
+/**
+ * SePay: tự xác nhận "đã thu" khi tiền chuyển khoản về (hướng dẫn từng bước: docs/Huong-dan-SePay.md).
+ * 2 khóa bí mật, máy chủ không trả lại - ô để trống = giữ nguyên.
+ */
+function sepaySection(st, reload) {
+  const fields = [
+    { name: 'apiToken', label: 'API Token SePay', type: 'password', autocomplete: 'off',
+      hint: st.apiTokenSet ? '✓ Đã có token - để trống để giữ nguyên' : 'my.sepay.vn → Cấu hình công ty → API Access → + Thêm API' },
+    { name: 'webhookKey', label: 'Khóa webhook (API Key)', type: 'password', autocomplete: 'off',
+      hint: st.webhookKeySet ? '✓ Đã có khóa - để trống để giữ nguyên' : 'Chỉ cần khi dùng webhook: khóa nhập ở bước Bảo mật → API Key' },
+  ];
+  const on = st.apiTokenSet || st.webhookKeySet;
+  const webhookUrl = location.protocol.startsWith('http') && location.hostname !== 'localhost'
+    ? location.origin + st.webhookPath : '<địa chỉ công khai của máy chủ>' + st.webhookPath;
+  const form = section('Tự xác nhận chuyển khoản (SePay)', fields, {}, async (data) => {
+    await settingsRepo.updateSepay(data);
+    toast('Đã lưu SePay. Thu tiền Chuyển khoản sẽ tự báo khi tiền về.', 'ok');
+    reload();
+  });
+  if (on) {
+    form.append(h('button', { class: 'btn btn-block', type: 'button', 'data-act': 'sepay-off', onclick: async () => {
+      await settingsRepo.updateSepay({ clear: true });
+      toast('Đã tắt SePay', 'ok');
+      reload();
+    } }, 'Tắt SePay'));
+  }
+  return h('div', null, form, h('div', { class: 'st-alert ' + (on ? 'ok' : 'info') }, h('span', null, on
+    ? 'SePay đang bật' + (st.apiTokenSet ? ' (API Token: app hỏi SePay 4 giây 1 lần)' : '')
+      + (st.webhookKeySet ? ' · Webhook URL: ' + webhookUrl : '') + '.'
+    : 'Chưa nối SePay: nhân viên tự kiểm tra tiền về rồi bấm xác nhận.')));
 }
 
 /** 1 thẻ form cài đặt (dùng lại cách vẽ ô nhập của formSheet). */

@@ -76,6 +76,10 @@ public class CustomerOrder extends BaseEntity {
     @Column(name = "cancel_reason")
     private String cancelReason;
 
+    /** Mã chống gửi trùng app gửi khi mở bill (thêm ở V2): gửi lại cùng mã thì trả bill này, không tạo bill thứ 2. */
+    @Column(name = "request_id")
+    private String requestId;
+
     /**
      * Quan hệ MỘT đơn - NHIỀU dòng món.
      * cascade ALL   : lưu / xóa đơn thì lưu / xóa luôn các dòng món.
@@ -91,13 +95,23 @@ public class CustomerOrder extends BaseEntity {
         items.add(item);
     }
 
-    /** Tổng tiền = tổng (đơn giá x số lượng). Luôn tính ở backend, KHÔNG tin số tiền app gửi lên. */
+    /** Tổng tiền = tổng thành tiền các dòng ((giá món + giá topping) x số lượng). Luôn tính ở backend, KHÔNG tin số tiền app gửi lên. */
     public void recalculateTotal() {
-        totalAmount = items.stream().mapToLong(i -> i.getUnitPrice() * i.getQuantity()).sum();
+        totalAmount = items.stream().mapToLong(OrderItem::lineTotal).sum();
     }
 
     /** Tổng số ly / phần trong đơn. */
     public int itemCount() {
         return items.stream().mapToInt(OrderItem::getQuantity).sum();
+    }
+
+    /** Đã có món nào pha xong chưa (pha xong là kho đã trừ, đồ đã làm ra). */
+    public boolean hasMadeItems() {
+        return items.stream().anyMatch(OrderItem::isMade);
+    }
+
+    /** Các món đang ở 1 trạng thái, vd PENDING = các món quầy pha chế cần làm. */
+    public List<OrderItem> itemsAt(ItemStage stage) {
+        return items.stream().filter(i -> i.stage() == stage).toList();
     }
 }

@@ -16,3 +16,6 @@ frontend/tests/ket-qua-kho/
 .idea/
 .vscode/
 *.iml
+
+# Backend build bằng Gradle khi mở trong Android Studio (backend/build-android-studio.gradle)
+backend/build/

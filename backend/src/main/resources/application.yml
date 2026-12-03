@@ -41,7 +41,7 @@ spring:
     # Dialect cho Hibernate biết cú pháp SQL của SQLite
     database-platform: org.hibernate.community.dialect.SQLiteDialect
     hibernate:
-      # Bảng do file db/schema.sql tạo (có chú thích từng cột), Hibernate KHÔNG tự sửa bảng
+      # Bảng do Flyway tạo từ các file db/migration (có chú thích từng cột), Hibernate KHÔNG tự sửa bảng
       ddl-auto: none
     # Không giữ kết nối CSDL suốt request (tránh khóa SQLite khi gọi AI lâu)
     open-in-view: false
@@ -50,15 +50,24 @@ spring:
         format_sql: true
     show-sql: false
 
-  # Chạy schema.sql (tạo bảng nếu chưa có) và data.sql (dữ liệu mẫu nếu bảng còn trống) mỗi lần khởi động
-  sql:
-    init:
-      mode: always
-      schema-locations: classpath:db/schema.sql
-      data-locations: classpath:db/data.sql
-      encoding: UTF-8
-      # data.sql/schema.sql dùng dấu ";" kết thúc câu lệnh, chú thích bằng "--"
-      continue-on-error: false
+  # ---------------------------------------------------------------------------
+  # FLYWAY - tạo / nâng cấp bảng theo từng bước, file nằm ở resources/db/migration:
+  #   V1__luoc_do_ban_dau.sql      13 bảng ban đầu (có chú thích từng cột)
+  #   V2__...sql, V3__...sql       mỗi lần đổi cấu trúc thêm 1 file MỚI, KHÔNG sửa file đã phát hành
+  #   afterMigrate__du_lieu_mau.sql  dữ liệu mẫu, chạy sau mỗi lần khởi động (chỉ thêm khi bảng còn trống)
+  # Flyway ghi các bước đã chạy vào bảng flyway_schema_history nên mỗi bước chỉ chạy 1 lần.
+  # ---------------------------------------------------------------------------
+  flyway:
+    # Flyway dùng KẾT NỐI RIÊNG (mở lúc khởi động rồi đóng), không lấy từ pool 1 kết nối ở trên:
+    # Flyway cần 2 kết nối cùng lúc (1 giữ bảng lịch sử, 1 chạy file SQL) -> dùng chung pool thì chờ nhau tới hết 30 giây.
+    url: ${spring.datasource.url}
+    driver-class-name: org.sqlite.JDBC
+    locations: classpath:db/migration
+    # CSDL tạo từ bản cũ (chưa có Flyway, đã có bảng): coi như đang ở bước 0, rồi chạy V1 (CREATE ... IF NOT EXISTS
+    # nên không đụng bảng đã có), V2... -> máy đang dùng thử giữ nguyên dữ liệu, chỉ được thêm cột mới.
+    baseline-on-migrate: true
+    baseline-version: 0
+    encoding: UTF-8
 
   jackson:
     # Ngày giờ trả về dạng chuỗi ISO "2026-10-15T09:30:00" thay vì mảng số
@@ -110,7 +119,8 @@ app:
     claude-api-key: ${ANTHROPIC_API_KEY:}
     claude-model: ${CLAUDE_MODEL:claude-opus-5-5}
 
-  # Tạo sẵn tài khoản mẫu lần đầu chạy (admin/admin123, staff/staff123, khach/khach123)
+  # Tạo sẵn tài khoản mẫu lần đầu chạy (chu/chu123, quanly/quanly123, nhanvien/nhanvien123).
+  # false: chỉ tạo tài khoản chủ quán chu/chu123, chủ quán tự tạo tài khoản nhân viên trong app.
   seed-demo-users: ${APP_SEED_DEMO:true}
 
 logging:

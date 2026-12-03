@@ -10,8 +10,8 @@
  * Nếu SQLite lỗi (thiếu plugin...) app tự chuyển sang localStorage, không bị dừng.
  *
  * Dữ liệu lưu cục bộ:
- *   kv              : cặp khóa - giá trị (token đăng nhập, người dùng, địa chỉ máy chủ...)
- *   cart_items      : phiếu gọi món đang chọn dở (vẫn còn khi tắt app / mất mạng)
+ *   kv              : cặp khóa - giá trị (token đăng nhập, người dùng, địa chỉ máy chủ, bản sao size / topping...)
+ *   cart_lines      : phiếu gọi món đang chọn dở (vẫn còn khi tắt app / mất mạng); mỗi dòng = 1 món + 1 bộ tùy chọn
  *   cached_products : bản sao thực đơn để vẫn chọn món được khi mạng chập chờn
  */
 
@@ -24,15 +24,22 @@ const SCHEMA = `
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL              -- lưu dạng JSON
   );
-  -- Phiếu gọi món nháp: mỗi món 1 dòng, cộng dồn số lượng khi chạm lại cùng món
-  CREATE TABLE IF NOT EXISTS cart_items (
-    product_id INTEGER PRIMARY KEY,  -- id món bên máy chủ
-    name       TEXT    NOT NULL,     -- tên món (hiển thị khi mất mạng)
-    price      INTEGER NOT NULL,     -- giá lúc chọn (máy chủ tính lại khi gửi đơn)
-    image_url  TEXT,
-    quantity   INTEGER NOT NULL CHECK (quantity > 0),
-    note       TEXT                  -- ghi chú: ít đá, không đường...
+  -- Phiếu gọi món nháp: mỗi dòng = 1 món + 1 bộ tùy chọn (size, topping);
+  -- chạm lại cùng món, cùng tùy chọn thì cộng dồn số lượng; khác tùy chọn (Size M / Size L) là 2 dòng
+  CREATE TABLE IF NOT EXISTS cart_lines (
+    line_key      TEXT PRIMARY KEY,      -- "7|4,5" = món 7 + tùy chọn 4, 5; "1|" = món 1 không tùy chọn
+    product_id    INTEGER NOT NULL,      -- id món bên máy chủ
+    name          TEXT    NOT NULL,      -- tên món (hiển thị khi mất mạng)
+    price         INTEGER NOT NULL,      -- giá món lúc chọn (máy chủ tính lại khi gửi đơn)
+    image_url     TEXT,
+    quantity      INTEGER NOT NULL CHECK (quantity > 0),
+    note          TEXT,                  -- ghi chú: ít đá, không đường...
+    option_ids    TEXT,                  -- mã tùy chọn đã chọn, dạng JSON: [4,5]
+    options_text  TEXT,                  -- 'Size L, Trân châu đường đen'
+    options_price INTEGER NOT NULL DEFAULT 0  -- giá tùy chọn của 1 phần
   );
+  -- Bảng phiếu nháp của bản trước khi có topping (khóa theo product_id): không dùng nữa
+  DROP TABLE IF EXISTS cart_items;
   -- Thực đơn lưu tạm để mở app khi mất mạng
   CREATE TABLE IF NOT EXISTS cached_products (
     id        INTEGER PRIMARY KEY,
@@ -83,19 +90,30 @@ class SqliteLocalDb {
   }
 
   async cartList() {
-    const rows = await this.query('SELECT product_id, name, price, image_url, quantity, note FROM cart_items ORDER BY rowid');
-    return rows.map((r) => ({ productId: r.product_id, name: r.name, price: r.price, imageUrl: r.image_url, quantity: r.quantity, note: r.note }));
+    const rows = await this.query('SELECT line_key, product_id, name, price, image_url, quantity, note, option_ids, options_text, options_price'
+      + ' FROM cart_lines ORDER BY rowid');
+    return rows.map((r) => ({
+      key: r.line_key, productId: r.product_id, name: r.name, price: r.price, imageUrl: r.image_url, quantity: r.quantity, note: r.note,
+      optionIds: r.option_ids ? JSON.parse(r.option_ids) : [], optionsText: r.options_text, optionsPrice: r.options_price || 0,
+    }));
   }
-  cartPut(item) {
-    return this.run(
-      'INSERT OR REPLACE INTO cart_items (product_id, name, price, image_url, quantity, note) VALUES (?, ?, ?, ?, ?, ?)',
-      [item.productId, item.name, item.price, item.imageUrl ?? null, item.quantity, item.note ?? null]);
+  /**
+   * Thêm dòng (chưa có) rồi cập nhật số lượng + ghi chú. Không dùng INSERT OR REPLACE vì REPLACE xóa dòng cũ rồi thêm lại
+   * -> dòng nhảy xuống cuối phiếu; không dùng "ON CONFLICT DO UPDATE" vì cần SQLite 3.24+ (Android 7 có bản cũ hơn).
+   */
+  async cartPut(item) {
+    await this.run(
+      'INSERT OR IGNORE INTO cart_lines (line_key, product_id, name, price, image_url, quantity, note, option_ids, options_text, options_price)'
+      + ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [item.key, item.productId, item.name, item.price, item.imageUrl ?? null, item.quantity, item.note ?? null,
+        JSON.stringify(item.optionIds || []), item.optionsText ?? null, item.optionsPrice || 0]);
+    return this.run('UPDATE cart_lines SET quantity = ?, note = ? WHERE line_key = ?', [item.quantity, item.note ?? null, item.key]);
   }
-  cartRemove(productId) {
-    return this.run('DELETE FROM cart_items WHERE product_id = ?', [productId]);
+  cartRemove(key) {
+    return this.run('DELETE FROM cart_lines WHERE line_key = ?', [key]);
   }
   cartClear() {
-    return this.run('DELETE FROM cart_items');
+    return this.run('DELETE FROM cart_lines');
   }
 
   async cacheProducts(products) {
@@ -119,7 +137,10 @@ class WebLocalDb {
     this.prefix = DB_NAME + '.';
   }
 
-  async init() { /* không cần tạo bảng */ }
+  async init() {
+    // không cần tạo bảng; bỏ phiếu nháp kiểu cũ (trước khi có topping, khóa theo productId)
+    try { localStorage.removeItem(this.prefix + 'cart_items'); } catch { /* bỏ qua */ }
+  }
 
   read(name, fallback) {
     try {
@@ -141,17 +162,17 @@ class WebLocalDb {
     try { localStorage.removeItem(this.prefix + 'kv.' + key); } catch { /* bỏ qua */ }
   }
 
-  async cartList() { return this.read('cart_items', []); }
+  async cartList() { return this.read('cart_lines', []); }
   async cartPut(item) {
-    const list = this.read('cart_items', []);
-    const i = list.findIndex((x) => x.productId === item.productId);
+    const list = this.read('cart_lines', []);
+    const i = list.findIndex((x) => x.key === item.key);
     if (i >= 0) list[i] = item; else list.push(item);
-    this.write('cart_items', list);
+    this.write('cart_lines', list);
   }
-  async cartRemove(productId) {
-    this.write('cart_items', this.read('cart_items', []).filter((x) => x.productId !== productId));
+  async cartRemove(key) {
+    this.write('cart_lines', this.read('cart_lines', []).filter((x) => x.key !== key));
   }
-  async cartClear() { this.write('cart_items', []); }
+  async cartClear() { this.write('cart_lines', []); }
 
   async cacheProducts(products) { this.write('cached_products', products); }
   async cachedProducts() { return this.read('cached_products', []); }

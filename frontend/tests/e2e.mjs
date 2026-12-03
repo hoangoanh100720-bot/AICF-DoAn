@@ -4,7 +4,8 @@
 //
 // Kịch bản bán hàng 1 ca: nhân viên đăng nhập -> chạm bàn trống, chọn món (phiếu nháp còn sau khi đóng)
 // -> gửi pha chế -> màn Pha chế: Bắt đầu / Xong -> mang ra -> thu tiền mặt, tính tiền thối -> bàn trống lại
-// -> đơn mang về rồi hủy -> Trợ lý AI -> quản lý xem Tổng quan, sửa thực đơn / bàn, tạo tài khoản nhân viên
+// -> gọi thêm sau khi đã mang ra (quầy chỉ thấy món mới, không bớt được món cũ) -> bill đổi lúc đang thu tiền
+// -> đơn mang về rồi hủy (bắt buộc lý do) -> Trợ lý AI -> quản lý xem Tổng quan, sửa thực đơn / bàn, tạo tài khoản nhân viên
 // -> chủ quán mở Cài đặt.
 // Mỗi bước chụp ảnh màn hình vào thư mục kết quả để đưa vào báo cáo.
 //
@@ -90,8 +91,12 @@ const uiLogout = async () => {
   await sleep(1500);
   ok('Đăng xuất -> về màn Đăng nhập', (await ev('location.hash')) === '#/login');
 };
-/** Chạm vào món trong màn chọn món. */
-const tapProduct = (name) => click(`.sheet .st-prod[data-product="${name}"]`);
+/** Chạm vào món trong màn chọn món; món có size / topping thì hộp chọn hiện ra -> giữ lựa chọn mặc định, bấm "Thêm vào phiếu". */
+const tapProduct = async (name) => {
+  await click(`.sheet .st-prod[data-product="${name}"]`);
+  await sleep(300);
+  await click('.sheet [data-act=add-option]');
+};
 
 // Bàn dùng cho kịch bản: chọn 1 bàn đang trống (chạy test nhiều lần vẫn đúng)
 const staffToken = (await api('/api/auth/login', 'POST', { username: 'nhanvien', password: 'nhanvien123' })).data.token;
@@ -199,18 +204,78 @@ await closeSheets();
 await sleep(1000);
 ok('Bàn trống trở lại', await ev(`document.querySelector('.st-table[data-table="${TABLE}"]').textContent.includes('Trống')`));
 
-// --- Đơn mang về rồi hủy ---
+// --- Gọi thêm sau khi đã mang ra: mỗi món giữ trạng thái riêng (chuẩn bị bill qua API cho nhanh) ---
+const menu = (await api('/api/products', 'GET', null, staffToken)).data;
+const pid = (name) => menu.find((p) => p.name === name).id;
+const more = (await api('/api/orders', 'POST', { orderType: 'TAKEAWAY', requestId: 'e2e-' + Date.now(),
+  items: [{ productId: pid('Cà phê sữa đá'), quantity: 2 }] }, staffToken)).data;
+await api(`/api/orders/${more.id}/status`, 'PATCH', { status: 'READY' }, staffToken);
+await api(`/api/orders/${more.id}/status`, 'PATCH', { status: 'SERVED' }, staffToken);
+await api(`/api/orders/${more.id}/items`, 'POST', { items: [{ productId: pid('Trà đào cam sả'), quantity: 1 }] }, staffToken);
+await go('/kitchen', 1800);
+await click('.st-seg-btn[data-tab=NEW]');
+await sleep(300);
+const moreCard = await ev(`document.querySelector('.st-card[data-order="${more.code}"]')?.innerText || ''`);
+ok('Gọi thêm sau khi mang ra -> quầy chỉ thấy món mới (1 ly Trà đào), không thấy lại 2 ly đã mang ra',
+  moreCard.includes('· 1 ly') && moreCard.includes('Trà đào cam sả') && !moreCard.includes('Cà phê sữa đá') && moreCard.includes('đã mang ra trước 2 ly'),
+  moreCard.replace(/\s+/g, ' ').slice(0, 160));
+await shot('pha-che-goi-them');
+await click(`.st-card[data-order="${more.code}"] .st-card-title`);
+await sleep(1500);
+const removable = await ev(`[...document.querySelectorAll('.sheet .st-item')].map((r) => r.dataset.item + ':' + !!r.querySelector('button')).join(',')`);
+ok('Bill gọi thêm: chỉ món chưa pha có nút bớt, 2 ly cũ ghi "Đã mang ra"',
+  removable === 'Cà phê sữa đá:false,Trà đào cam sả:true' && (await topSheet()).includes('Đã mang ra'), removable);
+ok('Nhân viên không thấy nút Hủy đơn khi bill có món đã mang ra', (await count('.sheet [data-act=cancel]')) === 0);
+await shot('bill-goi-them');
+
+// --- Đang mở Thu tiền thì người khác thêm món: không được ghi "đã thu" theo tổng cũ ---
+await click('.sheet [data-act=pay]');
+await sleep(800);
+await api(`/api/orders/${more.id}/items`, 'POST', { items: [{ productId: pid('Bạc xỉu'), quantity: 1 }] }, staffToken);
+await click('[data-act=do-pay]');
+await sleep(1500);
+const stale = (await api(`/api/orders/${more.id}`, 'GET', null, staffToken)).data;
+ok('Bill vừa đổi trong lúc mở Thu tiền -> báo "Bill vừa thay đổi", không ghi đã thu, hộp Thu tiền tự đóng',
+  !stale.paid && (await ev(`document.getElementById('toasts').innerText`)).includes('Bill vừa thay đổi')
+  && (await count('[data-act=do-pay]')) === 0, 'paid=' + stale.paid);
+await closeSheets();
+const managerToken = (await api('/api/auth/login', 'POST', { username: 'quanly', password: 'quanly123' })).data.token;
+await api(`/api/orders/${more.id}/status`, 'PATCH', { status: 'CANCELLED', cancelReason: 'Dọn dữ liệu kiểm thử' }, managerToken);
+await go('/tables', 1500);
+
+// --- Đơn mang về có size / topping, rồi hủy ---
 await click('[data-act=takeaway]');
 await sleep(1500);
-await tapProduct('Bạc xỉu'); await sleep(300);
+await click('.sheet .st-prod[data-product="Trà sữa trân châu"]');
+await sleep(600);
+const optSheet = await topSheet();
+ok('Chạm món có tùy chọn -> hộp chọn Size (chọn 1, Size M chọn sẵn) + Topping',
+  optSheet.includes('Size (chọn 1)') && optSheet.includes('Topping (chọn nhiều)')
+  && await ev(`document.querySelector('.st-opt-row[data-option="Size M"] input').checked`), optSheet.replace(/\s+/g, ' ').slice(0, 120));
+await click('.st-opt-row[data-option="Size L"] input');
+await click('.st-opt-row[data-option="Trân châu đường đen"] input');
+await sleep(200);
+ok('Chọn Size L + Trân châu -> nút ghi giá đã cộng 51.000đ (35.000 + 8.000 + 8.000)',
+  (await ev(`document.querySelector('[data-act=add-option]').textContent`)).includes('51.000đ'));
+await shot('chon-topping');
+await click('.sheet [data-act=add-option]');
+await sleep(500);
 await click('[data-act=view-cart]'); await sleep(500);
+ok('Phiếu nháp ghi topping đã chọn', (await topSheet()).includes('Size L, Trân châu đường đen'));
 await click('[data-act=send]'); await sleep(2000);
-ok('Đơn mang về -> bill mới', (await topSheet()).includes('Bạc xỉu'));
+const toppingBill = await topSheet();
+ok('Đơn mang về -> bill mới có topping, tổng 51.000đ do máy chủ tính',
+  toppingBill.includes('Trà sữa trân châu') && toppingBill.includes('Size L, Trân châu đường đen') && toppingBill.includes('51.000đ'));
+await shot('bill-topping');
 await click('.sheet [data-act=cancel]');
 await sleep(500);
+ok('Hủy đơn -> hỏi lý do; chưa chọn lý do thì nút "Hủy đơn" bị khóa', await ev(`document.querySelector('.sheet [data-act=confirm]')?.disabled === true`));
+await clickText('.sheet [data-reason]', 'Khách đổi ý');
+await sleep(200);
+await shot('ly-do-huy');
 await click('.sheet [data-act=confirm]');
 await sleep(1500);
-ok('Nhân viên hủy được đơn chưa pha', (await topSheet()).includes('Đã hủy'));
+ok('Nhân viên hủy được đơn chưa pha, bill ghi lý do', (await topSheet()).includes('Đã hủy: Khách đổi ý'));
 await closeSheets();
 
 // --- Lịch sử đơn ---
@@ -244,6 +309,18 @@ ok('Chuông thông báo có số chưa đọc (đơn mới từ nhân viên)', !
 await go('/manage', 2000);
 ok('Thực đơn & bàn: danh sách món có ảnh', (await count('.crud-item')) >= 10);
 await shot('quan-ly-mon');
+await click('.st-seg-btn[data-tab=options]');
+await sleep(1500);
+ok('Thẻ Topping: có size / topping mẫu, ghi nhóm, giá cộng thêm, nguyên liệu trừ kho',
+  (await ev(`!!document.querySelector('.crud-item[data-row="Trân châu đường đen"]')`))
+  && (await text()).includes('Topping · +8.000đ · Trà & Trà sữa · trừ 30 g Trân châu đường đen'));
+await click('[data-act=add]');
+await sleep(800);
+ok('Form thêm tùy chọn có nhóm, giá, chọn 1, danh mục, nguyên liệu trừ kho',
+  (await count('.sheet [data-field=groupName]')) === 1 && (await count('.sheet [data-field=singleChoice]')) === 1
+  && (await count('.sheet [data-field=ingredientId]')) === 1);
+await shot('quan-ly-topping');
+await closeSheets();
 await click('.st-seg-btn[data-tab=tables]');
 await sleep(1500);
 await click('[data-act=add]');
