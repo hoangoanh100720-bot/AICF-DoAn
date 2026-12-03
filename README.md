@@ -75,7 +75,7 @@ Lần đầu Maven tải thư viện mất 1–3 phút. Khi thấy `Started Mobi
 | <http://localhost:8090/swagger-ui.html> | **Tài liệu REST API** tự sinh, gọi thử từng API (bấm *Authorize*, dán token) |
 | `backend/data/aicf-ban-hang.db` | **File SQLite** – mở bằng [DB Browser for SQLite](https://sqlitebrowser.org/) để xem bảng |
 
-Tài khoản ban đầu (tạo tự động lần đầu chạy; màn đăng nhập có nút bấm để điền nhanh):
+Tài khoản ban đầu (tạo tự động lần đầu chạy; gõ tên đăng nhập + mật khẩu ở màn Đăng nhập, bấm biểu tượng con mắt để xem mật khẩu đang gõ):
 
 | Tên đăng nhập | Mật khẩu | Vai trò | Vào app thấy |
 |---|---|---|---|

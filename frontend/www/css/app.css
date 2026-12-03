@@ -36,11 +36,16 @@ button.st-card[disabled] { cursor: default; opacity: 1; }
 .crud-pills { display: grid; gap: 4px; justify-items: end; }
 .crud-item .note { margin: 2px 0 0; }
 
-/* Dang nhap: "hoac" + tai khoan mau */
+/* Dang nhap: "hoac" + o mat khau co nut con mat */
 .st-or { display: flex; align-items: center; gap: 10px; margin: 12px 0; color: var(--muted); font-size: .88rem; }
 .st-or::before, .st-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-.st-demo { text-align: center; }
-.st-demo .st-chips { justify-content: center; }
+/* Ô mật khẩu + nút con mắt hiện / ẩn (ui/components.js passwordBox) */
+.pw-box { position: relative; }
+.field .pw-box input { padding-right: 52px; }
+.pw-toggle { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 44px; height: 44px;
+  display: grid; place-items: center; border: 0; border-radius: 12px; background: transparent; color: var(--muted); cursor: pointer; }
+.pw-toggle:hover, .pw-toggle[aria-pressed="true"] { color: var(--text); }
+.pw-toggle:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); }
 .st-login .card { padding: 18px; }
 
 /* Tro ly AI chiem het chieu cao vung noi dung: lich su cuon o giua, o nhap luon nam duoi */

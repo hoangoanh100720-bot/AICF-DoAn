@@ -153,7 +153,7 @@ sequenceDiagram
     participant DB as SQLite (users)
     participant J as JwtService
 
-    U->>App: nhập tên + mật khẩu (hoặc bấm tài khoản mẫu)
+    U->>App: nhập tên + mật khẩu (con mắt: hiện / ẩn mật khẩu)
     App->>C: POST /api/auth/login {username, password}
     C->>S: login()
     S->>DB: tìm theo username

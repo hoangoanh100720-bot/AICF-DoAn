@@ -60,7 +60,23 @@ export const errorState = (err, retry) => emptyState(err?.status === 0 ? 'alert'
 
 /** Nhóm "nhãn + ô nhập". */
 export const field = (label, control, hint) => h('div', { class: 'field' },
-  h('label', { for: control.id || null }, label), control, hint ? h('p', { class: 'hint' }, hint) : null);
+  h('label', { for: control.id || control.querySelector?.('input')?.id || null }, label), control,
+  hint ? h('p', { class: 'hint' }, hint) : null);
+
+/** Ô mật khẩu có nút con mắt bên phải: bấm để hiện / ẩn mật khẩu đang gõ. */
+export function passwordBox(input) {
+  const btn = h('button', { class: 'pw-toggle', type: 'button', 'aria-label': 'Hiện mật khẩu', 'aria-pressed': 'false' },
+    icon('eye', 20));
+  btn.addEventListener('click', () => {
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    btn.setAttribute('aria-pressed', String(show));
+    btn.setAttribute('aria-label', show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
+    btn.replaceChildren(icon(show ? 'eyeOff' : 'eye', 20));
+    input.focus();
+  });
+  return h('div', { class: 'pw-box' }, input, btn);
+}
 
 /** Ảnh món; không có ảnh / ảnh lỗi thì khung tách cà phê trên nền màu (màu đổi theo nhóm món). */
 export function productThumb(p) {

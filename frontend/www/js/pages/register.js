@@ -10,7 +10,7 @@ import { h } from '../core/dom.js';
 import { navigate } from '../core/router.js';
 import { authRepo } from '../data/repositories.js';
 import { emailSignUp, isFirebaseConfigured } from '../firebase/firebase.js';
-import { field } from '../ui/components.js';
+import { field, passwordBox } from '../ui/components.js';
 import { icon } from '../ui/icons.js';
 import { finishSignIn } from './login.js';
 
@@ -37,7 +37,7 @@ export function render() {
 
   const form = h('form', { class: 'form', id: 'register-form', novalidate: true },
     field('Họ và tên', fullName), field('Email', email), field('Số điện thoại (không bắt buộc)', phone),
-    field('Mật khẩu', password), field('Nhập lại mật khẩu', confirm), err, btn);
+    field('Mật khẩu', passwordBox(password)), field('Nhập lại mật khẩu', passwordBox(confirm)), err, btn);
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();

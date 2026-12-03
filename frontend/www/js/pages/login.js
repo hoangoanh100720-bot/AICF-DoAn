@@ -17,10 +17,8 @@ import { appState } from '../core/store.js';
 import { authRepo, settingsRepo } from '../data/repositories.js';
 import { session } from '../data/session.js';
 import { canUseGoogleSignIn, emailSignIn, googleSignIn, isFirebaseConfigured, sendResetEmail } from '../firebase/firebase.js';
-import { field, formSheet, toast } from '../ui/components.js';
+import { field, formSheet, passwordBox, toast } from '../ui/components.js';
 import { icon } from '../ui/icons.js';
-
-const DEMO = [['chu', 'chu123', 'Chủ quán'], ['quanly', 'quanly123', 'Quản lý'], ['nhanvien', 'nhanvien123', 'Nhân viên']];
 
 /** Đăng nhập xong (cách nào cũng vậy): lưu phiên, chào, về màn đầu tiên theo vai trò. */
 export async function finishSignIn(auth) {
@@ -43,7 +41,7 @@ export function render(ctx) {
     onclick: () => forgotSheet(user.value.includes('@') ? user.value.trim() : '') }, 'Quên mật khẩu?');
 
   const form = h('form', { class: 'form', id: 'login-form', novalidate: true },
-    field(firebaseOn ? 'Email hoặc tên đăng nhập' : 'Tên đăng nhập', user), field('Mật khẩu', pass), forgot, err, btn);
+    field(firebaseOn ? 'Email hoặc tên đăng nhập' : 'Tên đăng nhập', user), field('Mật khẩu', passwordBox(pass)), forgot, err, btn);
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const id = user.value.trim();
@@ -85,17 +83,12 @@ export function render(ctx) {
       h('button', { class: 'st-link', id: 'register-link', type: 'button', onclick: () => navigate('/register') }, 'Đăng ký'))
     : null;
 
-  // Bấm nhanh tài khoản mẫu (đồ án demo)
-  const demo = h('div', { class: 'st-chips', 'aria-label': 'Tài khoản mẫu' }, DEMO.map(([u, p, label]) =>
-    h('button', { class: 'st-chip', type: 'button', onclick: () => { user.value = u; pass.value = p; btn.focus(); } }, label)));
-
   return h('div', { class: 'st-login', id: 'login-screen' },
     h('div', { class: 'st-login-brand' },
       h('span', { class: 'logo' }, icon('coffee', 28)),
       h('h1', null, shop?.name || 'AICF Coffee'),
       h('p', null, 'Đăng nhập để bắt đầu ca làm việc')),
     h('div', { class: 'card track-card' }, form, google ? h('div', { class: 'st-or' }, 'hoặc') : null, google, register),
-    h('div', { class: 'st-demo' }, h('p', { class: 'note' }, 'Tài khoản mẫu (bấm để điền):'), demo),
     IS_NATIVE ? h('div', { class: 'st-login-links' },
       h('button', { class: 'st-link', type: 'button', onclick: serverSheet }, 'Địa chỉ máy chủ')) : null);
 }
