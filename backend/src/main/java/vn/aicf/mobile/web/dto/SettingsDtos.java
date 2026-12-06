@@ -45,12 +45,17 @@ public final class SettingsDtos {
     public record BankSettings(String bankBin, String bankName, String accountNo, String accountName, boolean configured) {
     }
 
-    /** PUT /api/settings/bank - gửi chuỗi rỗng "" để xóa (tắt mã VietQR). */
+    /**
+     * PUT /api/settings/bank - gửi chuỗi rỗng "" để xóa (tắt mã VietQR).
+     *
+     * @param fromSePay true = bỏ qua các ô khác, lấy tài khoản đã liên kết trên SePay (số tài khoản ảo nếu ngân hàng bắt buộc VA)
+     */
     public record BankSettingsRequest(
             @Schema(example = "970436") @Pattern(regexp = "(\\d{6})?", message = "mã BIN gồm 6 chữ số") String bankBin,
             @Schema(example = "Vietcombank") @Size(max = 60) String bankName,
             @Schema(example = "0123456789") @Pattern(regexp = "([0-9A-Za-z]{4,19})?", message = "số tài khoản 4-19 chữ số / chữ cái, không dấu cách") String accountNo,
-            @Schema(example = "NGUYEN VAN AN") @Size(max = 60) String accountName) {
+            @Schema(example = "NGUYEN VAN AN") @Size(max = 60) String accountName,
+            @Schema(example = "false") Boolean fromSePay) {
     }
 
     /** Cấu hình AI trả về: chỉ cho biết ĐÃ CÓ khóa hay chưa, không trả khóa. */

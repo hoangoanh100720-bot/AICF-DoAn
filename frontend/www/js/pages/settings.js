@@ -2,6 +2,7 @@
  * CÀI ĐẶT QUÁN & AI (chỉ chủ quán):
  *  - Thông tin quán: PUT /api/settings/shop (tên quán hiện trên thanh trên + màn đăng nhập; giờ mở cửa -> nhãn "Đang mở cửa")
  *  - Tài khoản nhận tiền (VietQR): PUT /api/settings/bank -> màn Thanh toán hiện mã QR chuyển khoản đúng số tiền
+ *    (đã nối SePay: nút "Lấy tài khoản đã liên kết trên SePay" gửi {fromSePay: true})
  *  - SePay: PUT /api/settings/sepay (API Token / khóa webhook) -> tiền chuyển khoản về thì app tự báo "Đã thu"
  *  - Trợ lý AI: chọn Gemini / Claude, model, khóa API (PUT /api/settings/ai). Máy chủ không bao giờ trả lại khóa,
  *    chỉ cho biết đã nhập hay chưa; để trống ô khóa = giữ khóa cũ.
@@ -59,13 +60,9 @@ export function render() {
         appState.set({ shop: await settingsRepo.updateShop(data) });
         toast('Đã lưu thông tin quán', 'ok');
       }),
-      section('Tài khoản nhận tiền (VietQR)', BANK_FIELDS, bank.configured ? bank : { bankBin: '970436' }, async (data) => {
-        const name = (BANKS.find(([bin]) => bin === data.bankBin) || [])[1] || '';
-        await settingsRepo.updateBank({ ...data, bankName: name });
-        toast('Đã lưu tài khoản nhận tiền. Thu tiền bằng Chuyển khoản sẽ hiện mã VietQR.', 'ok');
-      }),
+      bankSection(bank, sepay, load),
       h('div', { class: 'st-alert ' + (bank.configured ? 'ok' : 'info') }, h('span', null, bank.configured
-        ? 'Mã VietQR đang bật: ' + bank.bankName + ' · ' + bank.accountNo + '.'
+        ? 'Mã VietQR đang bật: ' + bank.bankName + ' · ' + bank.accountNo + (bank.accountName ? ' · ' + bank.accountName : '') + '.'
         : 'Chưa có tài khoản nhận tiền: màn Thanh toán chưa hiện mã VietQR.')),
       sepaySection(sepay, load),
       h('div', { class: 'st-alert ' + (shop.aiMode === 'LLM' ? 'ok' : 'warn') }, h('span', null, shop.aiMode === 'LLM'
@@ -85,6 +82,34 @@ export function render() {
 }
 
 /**
+ * Tài khoản nhận tiền: gõ tay, hoặc (đã nối SePay) bấm 1 nút lấy tài khoản đã liên kết trên SePay
+ * - ngân hàng chỉ nhận qua tài khoản ảo (vd BIDV) thì máy chủ tự lấy số tài khoản ảo, để SePay thấy tiền về.
+ */
+function bankSection(bank, sepay, reload) {
+  const form = section('Tài khoản nhận tiền (VietQR)', BANK_FIELDS, bank.configured ? bank : { bankBin: '970436' }, async (data) => {
+    const name = (BANKS.find(([bin]) => bin === data.bankBin) || [])[1] || '';
+    await settingsRepo.updateBank({ ...data, bankName: name });
+    toast('Đã lưu tài khoản nhận tiền. Thu tiền bằng Chuyển khoản sẽ hiện mã VietQR.', 'ok');
+    reload();
+  });
+  if (sepay.apiTokenSet) {
+    form.append(h('button', { class: 'btn btn-block', type: 'button', 'data-act': 'bank-from-sepay', onclick: async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      try {
+        const b = await settingsRepo.updateBank({ fromSePay: true });
+        toast('Đã lấy từ SePay: ' + b.bankName + ' · ' + b.accountNo, 'ok');
+        reload();
+      } catch (ex) {
+        toast(ex.message, 'error');
+        btn.disabled = false;
+      }
+    } }, 'Lấy tài khoản đã liên kết trên SePay'));
+  }
+  return form;
+}
+
+/**
  * SePay: tự xác nhận "đã thu" khi tiền chuyển khoản về (hướng dẫn từng bước: docs/Huong-dan-SePay.md).
  * 2 khóa bí mật, máy chủ không trả lại - ô để trống = giữ nguyên.
  */
@@ -100,7 +125,7 @@ function sepaySection(st, reload) {
     ? location.origin + st.webhookPath : '<địa chỉ công khai của máy chủ>' + st.webhookPath;
   const form = section('Tự xác nhận chuyển khoản (SePay)', fields, {}, async (data) => {
     await settingsRepo.updateSepay(data);
-    toast('Đã lưu SePay. Thu tiền Chuyển khoản sẽ tự báo khi tiền về.', 'ok');
+    toast('Đã lưu SePay. Tài khoản nhận tiền lấy theo SePay; thu Chuyển khoản sẽ tự báo khi tiền về.', 'ok');
     reload();
   });
   if (on) {

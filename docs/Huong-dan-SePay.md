@@ -51,6 +51,7 @@ Bạn đã có tài khoản SePay, nên chỉ cần kiểm tra:
    - **Số tài khoản**: đúng số tài khoản đã liên kết.
    - **Tên chủ tài khoản**: như trên thẻ (app tự viết HOA).
    - Bấm **Lưu** → dòng xanh "Mã VietQR đang bật".
+   - **Cách nhanh (sau khi làm Bước 3):** lưu API Token xong, app **tự lấy** tài khoản đã liên kết trên SePay; hoặc bấm nút **Lấy tài khoản đã liên kết trên SePay** ngay trong thẻ này. Ngân hàng mà SePay chỉ theo dõi được qua **tài khoản ảo (VA)**, vd **BIDV cá nhân**, thì app tự dùng **số VA** (dạng `962…`), không dùng số tài khoản gốc: tiền vào VA vẫn về tài khoản BIDV của bạn, và chỉ khi chuyển vào VA thì SePay mới báo được tiền về.
 3. Thử: đăng nhập nhân viên → mở 1 bàn có món → **Thu tiền → Chuyển khoản** → thấy mã QR, số tiền, nội dung `DH…`. Quét bằng app ngân hàng (chưa cần chuyển) → app ngân hàng điền sẵn đúng tên người nhận, số tiền, nội dung.
 
 ## Bước 3 (Cách 1, khuyên dùng khi demo). Tạo API Token

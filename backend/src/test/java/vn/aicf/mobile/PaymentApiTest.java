@@ -103,10 +103,20 @@ class PaymentApiTest extends ApiTestBase {
         assertThat(polled.path("paid").asBoolean()).isTrue();
         assertThat(polled.path("order").path("paymentMethod").asText()).isEqualTo("BANK_TRANSFER");
 
+        // Lưu token xong máy chủ tự lấy tài khoản đã liên kết trên SePay: BIDV chỉ nhận qua VA -> mã QR dùng số VA
+        JsonNode bank = read(auth(get("/api/settings/bank"), owner), 200);
+        assertThat(bank.path("bankBin").asText()).isEqualTo("970418");
+        assertThat(bank.path("accountNo").asText()).isEqualTo("96247000001");
+        assertThat(bank.path("accountName").asText()).isEqualTo("NGUYEN VAN AN");
+        read(auth(put("/api/settings/bank"), owner).content("{\"accountNo\":\"0123456789\"}"), 200);
+        assertThat(read(auth(put("/api/settings/bank"), owner).content("{\"fromSePay\":true}"), 200)
+                .path("accountNo").asText()).isEqualTo("96247000001");
+
         // Tắt SePay
         JsonNode off = read(auth(put("/api/settings/sepay"), owner).content("{\"clear\":true}"), 200);
         assertThat(off.path("apiTokenSet").asBoolean()).isFalse();
         assertThat(off.path("webhookKeySet").asBoolean()).isFalse();
+        read(auth(put("/api/settings/bank"), owner).content("{\"fromSePay\":true}"), 409);   // chưa nối SePay
         sePayBody = "{\"status\":200,\"transactions\":[]}";
     }
 }

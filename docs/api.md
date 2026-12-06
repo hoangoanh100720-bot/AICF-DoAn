@@ -161,7 +161,7 @@ Công cụ dữ liệu của AI: `get_menu`, `get_shop_info`, `get_open_orders`,
 | 👑 | `PUT /api/settings/shop` | `{name, address, hours}` |
 | 👑 | `GET /api/settings/ai` | `{provider, geminiModel, geminiKeySet, claudeModel, claudeKeySet}` (không trả khóa) |
 | 👑 | `GET /api/settings/bank` | Tài khoản nhận tiền VietQR `{bankBin, bankName, accountNo, accountName, configured}` |
-| 👑 | `PUT /api/settings/bank` | `{bankBin (6 số, vd 970436 Vietcombank), bankName, accountNo, accountName}`; gửi `""` để xóa |
+| 👑 | `PUT /api/settings/bank` | `{bankBin (6 số, vd 970436 Vietcombank), bankName, accountNo, accountName}`; gửi `""` để xóa. `{fromSePay: true}` = lấy tài khoản đã liên kết trên SePay (ngân hàng chỉ nhận qua VA thì lấy số VA); chưa nối SePay → 409 |
 | 👑 | `PUT /api/settings/ai` | `{provider, geminiApiKey?, geminiModel?, claudeApiKey?, claudeModel?}` – khóa để trống = giữ nguyên |
 
 ## 11. Nguyên liệu – kho & công thức (11 API)

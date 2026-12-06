@@ -52,6 +52,8 @@ public class SePayService {
 
     public static final String WEBHOOK_PATH = "/api/payments/sepay/webhook";
     static final String DEFAULT_API_URL = "https://my.sepay.vn/userapi/transactions/list";
+    /** API v2 của SePay: danh sách tài khoản ngân hàng + tài khoản ảo (VA). */
+    static final String DEFAULT_V2_URL = "https://userapi.sepay.vn/v2";
 
     /** Hỏi SePay tối đa 1 lần / 3 giây dù nhiều máy cùng đang mở mã QR (tránh bị SePay chặn vì gọi quá nhiều). */
     private static final Duration MIN_FETCH_INTERVAL = Duration.ofSeconds(3);
@@ -63,6 +65,7 @@ public class SePayService {
     private final OrderService orders;
     private final ObjectMapper json;
     private final String apiUrl;
+    private final String v2Url;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
 
     /** Mã giao dịch SePay đã xử lý: webhook gửi lại, hoặc lần hỏi sau thấy lại giao dịch cũ -> bỏ qua. */
@@ -71,11 +74,13 @@ public class SePayService {
     private String lastError;
 
     public SePayService(SettingsService settings, OrderService orders, ObjectMapper json,
-                        @Value("${app.sepay.api-url:" + DEFAULT_API_URL + "}") String apiUrl) {
+                        @Value("${app.sepay.api-url:" + DEFAULT_API_URL + "}") String apiUrl,
+                        @Value("${app.sepay.v2-url:" + DEFAULT_V2_URL + "}") String v2Url) {
         this.settings = settings;
         this.orders = orders;
         this.json = json;
         this.apiUrl = apiUrl;
+        this.v2Url = v2Url;
     }
 
     // ============================== Cài đặt ==============================
@@ -98,6 +103,11 @@ public class SePayService {
                 throw ApiException.badRequest(e.getMessage());
             }
             settings.set(SettingsService.SEPAY_API_TOKEN, apiToken.trim());
+            try {
+                importBankAccount();   // nối SePay xong là có luôn tài khoản nhận tiền cho mã VietQR
+            } catch (ApiException e) {
+                log.info("Chưa lấy được tài khoản ngân hàng từ SePay: {}", e.getMessage());
+            }
         }
         if (webhookKey != null && !webhookKey.isBlank()) {
             settings.set(SettingsService.SEPAY_WEBHOOK_KEY, webhookKey.trim());
@@ -194,7 +204,67 @@ public class SePayService {
      * giao dịch từ hôm qua tới giờ, chỉ giữ tiền vào.
      */
     List<Incoming> fetchIncoming(String apiToken, int limit) {
-        String url = apiUrl + "?limit=" + limit + "&transaction_date_min=" + LocalDate.now(VN).minusDays(1);
+        JsonNode body = getJson(apiUrl + "?limit=" + limit + "&transaction_date_min=" + LocalDate.now(VN).minusDays(1), apiToken);
+        List<Incoming> list = new ArrayList<>();
+        try {
+            for (JsonNode t : body.path("transactions")) {
+                long amountIn = new BigDecimal(t.path("amount_in").asText("0").isBlank() ? "0" : t.path("amount_in").asText()).longValue();
+                if (amountIn > 0) {
+                    String content = t.path("transaction_content").asText("") + " " + t.path("code").asText("");
+                    list.add(new Incoming(t.path("id").asText(), content, amountIn, t.path("reference_number").asText("")));
+                }
+            }
+        } catch (NumberFormatException e) {
+            throw ApiException.unavailable("Không đọc được dữ liệu SePay trả về");
+        }
+        return list;
+    }
+
+    // ============================== Tài khoản ngân hàng đã liên kết trên SePay ==============================
+
+    /**
+     * Lấy tài khoản ngân hàng quán đã liên kết trên SePay, lưu làm tài khoản nhận tiền VietQR: khỏi gõ tay,
+     * và mã QR chắc chắn trỏ đúng tài khoản SePay đang theo dõi. Có ngân hàng (vd BIDV cá nhân) SePay chỉ thấy
+     * tiền chuyển vào TÀI KHOẢN ẢO (VA) - "va_only": true - nên mã QR phải dùng số VA thì SePay mới báo tiền về.
+     * API SePay: GET {v2}/bank-accounts rồi GET {v2}/bank-accounts/{id}/va.
+     */
+    public void importBankAccount() {
+        String token = token();
+        if (token.isBlank()) {
+            throw ApiException.conflict("Chưa nối SePay: nhập API Token SePay trước");
+        }
+        JsonNode bank = firstActive(getJson(v2Url + "/bank-accounts", token));
+        if (bank == null) {
+            throw ApiException.conflict("Tài khoản SePay chưa liên kết ngân hàng nào (my.sepay.vn → Ngân hàng)");
+        }
+        String account = bank.path("account_number").asText();
+        String holder = bank.path("account_holder_name").asText("");
+        if (bank.path("va_only").asBoolean(false)) {
+            JsonNode va = firstActive(getJson(v2Url + "/bank-accounts/" + bank.path("id").asText() + "/va", token));
+            if (va == null) {
+                throw ApiException.conflict(bank.path("bank_short_name").asText() + " chỉ nhận qua tài khoản ảo (VA): tạo VA trên my.sepay.vn rồi thử lại");
+            }
+            account = va.path("va").asText();
+            holder = va.path("sub_holder_name").asText("").isBlank() ? holder : va.path("sub_holder_name").asText();
+        }
+        settings.set(SettingsService.BANK_BIN, bank.path("bank_bin").asText());
+        settings.set(SettingsService.BANK_NAME, bank.path("bank_short_name").asText());
+        settings.set(SettingsService.BANK_ACCOUNT, account);
+        settings.set(SettingsService.BANK_HOLDER, holder.toUpperCase(Locale.ROOT));
+    }
+
+    /** Phần tử đầu tiên đang hoạt động ("active": "1") trong mảng "data" SePay trả về, không có -> null. */
+    private static JsonNode firstActive(JsonNode body) {
+        for (JsonNode n : body.path("data")) {
+            if ("1".equals(n.path("active").asText())) {
+                return n;
+            }
+        }
+        return null;
+    }
+
+    /** GET 1 API SePay (header {@code Authorization: Bearer <API Token>}); lỗi -> câu báo dễ hiểu. */
+    private JsonNode getJson(String url, String apiToken) {
         HttpRequest req = HttpRequest.newBuilder(URI.create(url))
                 .timeout(Duration.ofSeconds(10))
                 .header("Authorization", "Bearer " + apiToken)
@@ -216,19 +286,11 @@ public class SePayService {
             log.warn("SePay trả HTTP {}: {}", res.statusCode(), res.body());
             throw ApiException.unavailable("SePay đang lỗi (HTTP " + res.statusCode() + "), thử lại sau");
         }
-        List<Incoming> list = new ArrayList<>();
         try {
-            for (JsonNode t : json.readTree(res.body()).path("transactions")) {
-                long amountIn = new BigDecimal(t.path("amount_in").asText("0").isBlank() ? "0" : t.path("amount_in").asText()).longValue();
-                if (amountIn > 0) {
-                    String content = t.path("transaction_content").asText("") + " " + t.path("code").asText("");
-                    list.add(new Incoming(t.path("id").asText(), content, amountIn, t.path("reference_number").asText("")));
-                }
-            }
-        } catch (IOException | NumberFormatException e) {
+            return json.readTree(res.body());
+        } catch (IOException e) {
             throw ApiException.unavailable("Không đọc được dữ liệu SePay trả về");
         }
-        return list;
     }
 
     // ============================== Đối chiếu giao dịch với bill ==============================

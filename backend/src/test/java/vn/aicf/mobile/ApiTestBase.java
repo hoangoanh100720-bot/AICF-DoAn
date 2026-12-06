@@ -77,16 +77,26 @@ abstract class ApiTestBase {
         r.add("app.ai.claude-api-key", () -> "");
         // "SePay giả" chạy trong test: trả danh sách giao dịch sePayBody, chỉ nhận API Token "tok-ok"
         HttpServer fake = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        fake.createContext("/userapi/transactions/list", ex -> {
-            boolean ok = "Bearer tok-ok".equals(ex.getRequestHeaders().getFirst("Authorization"));
-            byte[] out = (ok ? sePayBody : "{\"status\":401,\"error\":\"unauthorized\"}").getBytes(StandardCharsets.UTF_8);
-            ex.getResponseHeaders().add("Content-Type", "application/json");
-            ex.sendResponseHeaders(ok ? 200 : 401, out.length);
-            ex.getResponseBody().write(out);
-            ex.close();
-        });
+        fake.createContext("/userapi/transactions/list", ex -> fakeReply(ex, sePayBody));
+        // API v2: 1 tài khoản BIDV chỉ nhận qua tài khoản ảo (va_only) + 1 tài khoản ảo của nó
+        fake.createContext("/v2/bank-accounts", ex -> fakeReply(ex, ex.getRequestURI().getPath().endsWith("/va")
+                ? "{\"status\":\"success\",\"data\":[{\"id\":\"va-1\",\"va\":\"96247000001\",\"sub_holder_name\":\"NGUYEN VAN AN\",\"active\":\"1\"}]}"
+                : "{\"status\":\"success\",\"data\":[{\"id\":\"ba-1\",\"account_holder_name\":\"NGUYEN VAN AN\",\"account_number\":\"8800001111\","
+                + "\"active\":\"1\",\"bank_short_name\":\"BIDV\",\"bank_bin\":\"970418\",\"va_only\":true}]}"));
         fake.start();
-        r.add("app.sepay.api-url", () -> "http://127.0.0.1:" + fake.getAddress().getPort() + "/userapi/transactions/list");
+        String base = "http://127.0.0.1:" + fake.getAddress().getPort();
+        r.add("app.sepay.api-url", () -> base + "/userapi/transactions/list");
+        r.add("app.sepay.v2-url", () -> base + "/v2");
+    }
+
+    /** SePay giả trả lời: chỉ nhận API Token "tok-ok". */
+    private static void fakeReply(com.sun.net.httpserver.HttpExchange ex, String body) throws java.io.IOException {
+        boolean ok = "Bearer tok-ok".equals(ex.getRequestHeaders().getFirst("Authorization"));
+        byte[] out = (ok ? body : "{\"status\":401,\"error\":\"unauthorized\"}").getBytes(StandardCharsets.UTF_8);
+        ex.getResponseHeaders().add("Content-Type", "application/json");
+        ex.sendResponseHeaders(ok ? 200 : 401, out.length);
+        ex.getResponseBody().write(out);
+        ex.close();
     }
 
     // ============================== Tài khoản mẫu (DataSeeder) ==============================
