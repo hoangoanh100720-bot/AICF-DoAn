@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.aicf.mobile.common.ApiException;
 import vn.aicf.mobile.config.JwtService;
+import vn.aicf.mobile.domain.Perm;
 import vn.aicf.mobile.domain.Role;
 import vn.aicf.mobile.domain.User;
 import vn.aicf.mobile.repository.UserRepository;
@@ -22,7 +23,7 @@ import java.util.Optional;
  * Nghiệp vụ XÁC THỰC, làm việc với GOOGLE FIREBASE AUTHENTICATION:
  * <ul>
  *   <li><b>Đăng ký</b> ({@link #register}): app tạo tài khoản email + mật khẩu trên Firebase, gửi ID token lên;
- *       backend kiểm tra token rồi tạo tài khoản NHÂN VIÊN (STAFF) trong bảng users và báo cho chủ quán / quản lý.</li>
+ *       backend kiểm tra token rồi tạo tài khoản THU NGÂN (CASHIER) trong bảng users và báo cho chủ quán / quản lý.</li>
  *   <li><b>Đăng nhập</b>: bằng email + mật khẩu Firebase hoặc Google ({@link #loginWithFirebase}),
  *       hoặc bằng tên đăng nhập + mật khẩu của hệ thống ({@link #login}, dùng cho tài khoản mẫu).</li>
  *   <li><b>Quên mật khẩu</b>: app gọi thẳng Firebase (sendPasswordResetEmail), Firebase gửi email đặt lại
@@ -44,15 +45,17 @@ public class AuthService {
     private final FirebaseService firebase;
     private final NotificationService notifications;
     private final TransactionTemplate tx;
+    private final PermissionService permissions;
 
     public AuthService(UserRepository users, PasswordEncoder encoder, JwtService jwt, FirebaseService firebase,
-                       NotificationService notifications, TransactionTemplate tx) {
+                       NotificationService notifications, TransactionTemplate tx, PermissionService permissions) {
         this.users = users;
         this.encoder = encoder;
         this.jwt = jwt;
         this.firebase = firebase;
         this.notifications = notifications;
         this.tx = tx;
+        this.permissions = permissions;
     }
 
     /**
@@ -99,7 +102,7 @@ public class AuthService {
                 u.setEmail(normalized);
                 u.setFullName(r.fullName().trim());
                 u.setPhone(blankToNull(r.phone()));
-                u.setRole(Role.STAFF);
+                u.setRole(Role.CASHIER);   // tự đăng ký = vai trò thấp; chủ quán đổi lại ở mục Nhân viên
                 created[0] = true;
             } else if (!u.isActive()) {
                 throw ApiException.forbidden("Tài khoản đã bị khóa, vui lòng liên hệ chủ quán");
@@ -108,8 +111,8 @@ public class AuthService {
             return users.save(u);
         });
         if (created[0]) {
-            notifications.notifyManagers(saved.getId(), "Tài khoản mới đăng ký",
-                    saved.getFullName() + " (" + saved.getEmail() + ") vừa tự đăng ký, vai trò Nhân viên. "
+            notifications.notifyPerm(Perm.USER_MANAGE, saved.getId(), "Tài khoản mới đăng ký",
+                    saved.getFullName() + " (" + saved.getEmail() + ") vừa tự đăng ký, vai trò Thu ngân. "
                             + "Không phải người của quán thì khóa ở mục Nhân viên.", null);
         }
         return issue(saved);
@@ -159,7 +162,7 @@ public class AuthService {
 
     private AuthResponse issue(User u) {
         JwtService.Issued t = jwt.issue(u);
-        return new AuthResponse(t.token(), t.expiresAt(), UserResponse.of(u));
+        return new AuthResponse(t.token(), t.expiresAt(), UserResponse.of(u, permissions.of(u.getRole())));
     }
 
     static String blankToNull(String s) {

@@ -32,7 +32,8 @@ import org.springframework.context.annotation.Configuration;
  *
  * <h3>Vì sao đưa vào đồ án</h3>
  * <ul>
- *   <li>Báo cáo: thầy cô thấy ngay hệ thống có những API REST nào (62 API trên 41 đường dẫn, chia 11 nhóm).</li>
+ *   <li>Báo cáo: thầy cô thấy ngay hệ thống có những API REST nào (71 API trên 46 đường dẫn, chia 13 nhóm;
+ *       RecipeController dùng chung nhóm "11. Nguyên liệu" với IngredientController).</li>
  *   <li>Kiểm thử backend độc lập với app: gọi thử từng API, xem mã trả về 200 / 400 / 401 / 403 / 409.</li>
  *   <li>Người làm frontend biết chính xác phải gửi JSON gì, nhận về JSON gì.</li>
  * </ul>
@@ -45,7 +46,7 @@ import org.springframework.context.annotation.Configuration;
  *   <li>@Tag trên mỗi Controller    : tên NHÓM API, vd @Tag(name = "06. Đơn hàng")</li>
  *   <li>@Operation trên mỗi hàm     : câu mô tả ngắn của từng API (dòng chữ cạnh đường dẫn)</li>
  *   <li>@Schema trên trường DTO     : mô tả + giá trị ví dụ của từng trường JSON</li>
- *   <li>crudSummaries() (lớp này)   : thêm tên tài nguyên vào mô tả 15 API CRUD dùng chung</li>
+ *   <li>crudSummaries() (lớp này)   : thêm tên tài nguyên vào mô tả 25 API CRUD dùng chung</li>
  *   <li>SecurityConfig              : cho phép mở trang Swagger không cần đăng nhập</li>
  * </ul>
  * Bỏ Swagger đi thì app vẫn chạy bình thường: chỉ mất trang tài liệu, các API không bị ảnh hưởng.
@@ -66,13 +67,13 @@ public class OpenApiConfig {
                 .info(new Info()
                         .title("AICF Coffee Mobile - REST API")
                         .version("1.0.0")
-                        .description("REST API (Spring Boot) cho app bán hàng NỘI BỘ của quán cà phê - dành cho chủ quán (OWNER), "
-                                + "quản lý (MANAGER) và nhân viên bán hàng (STAFF), không có phần cho khách. "
+                        .description("REST API (Spring Boot) cho app bán hàng NỘI BỘ của quán cà phê - dành cho 6 vai trò "
+                                + "(chủ quán ADMIN, quản lý, thu ngân, pha chế, phục vụ, giao hàng) với quyền tick theo vai trò, không có phần cho khách. "
                                 + "Gồm: đăng nhập JWT / Google (Firebase), người dùng, thực đơn, sơ đồ bàn, gọi món - pha chế - thu tiền, "
                                 + "thông báo FCM, Trợ lý AI, thống kê. Dữ liệu lưu trong SQLite. "
                                 + "Thử: 01. Xác thực > POST /api/auth/login (nhanvien / nhanvien123) > chép token > bấm Authorize."))
                 // Áp dụng kiểu xác thực cho MỌI API: Swagger tự gắn header "Authorization: Bearer <token>"
-                // vào request khi gọi thử (API công khai như /api/products vẫn gọi được không cần token)
+                // vào request khi gọi thử (API công khai như /api/auth/login, /api/health, /api/shop vẫn gọi được không cần token)
                 .addSecurityItem(new SecurityRequirement().addList(scheme))
                 // Định nghĩa kiểu xác thực = HTTP Bearer dùng JWT. Nhờ dòng này trang Swagger có nút "Authorize":
                 //   1. gọi POST /api/auth/login -> chép "token" trong kết quả
@@ -82,9 +83,10 @@ public class OpenApiConfig {
     }
 
     /**
-     * 15 API của Danh mục / Món / Bàn dùng chung 1 lớp cha {@link CrudController} nên cùng 1 câu mô tả
+     * 25 API của Danh mục / Món / Bàn / Nguyên liệu / Tùy chọn món (5 controller x 5 API) dùng chung
+     * 1 lớp cha {@link CrudController} nên cùng 1 câu mô tả
      * ("Lấy danh sách", "Thêm"...). Hàm này đọc tên nhóm trong {@code @Tag} của controller con
-     * (vd "04. Món" -> "món") rồi chèn vào câu mô tả: "Lấy danh sách món", "Thêm món (OWNER, MANAGER)".
+     * (vd "04. Món" -> "món") rồi chèn vào câu mô tả: "Lấy danh sách món", "Thêm món (cần quyền quản lý)".
      * OperationCustomizer: springdoc gọi hàm này cho TỪNG API lúc dựng trang Swagger.
      */
     @Bean

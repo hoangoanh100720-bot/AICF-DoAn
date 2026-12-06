@@ -23,14 +23,14 @@ import java.util.Map;
  * <pre>
  *   GET    /api/product-options[?categoryId=2]   danh sách (kèm soldOut: đang hết)     mọi người đã đăng nhập
  *   GET    /api/product-options/{id}
- *   POST   /api/product-options                  thêm                                   OWNER, MANAGER
- *   PUT    /api/product-options/{id}             sửa                                    OWNER, MANAGER
- *   DELETE /api/product-options/{id}             xóa (đã có trong đơn -> 409)           OWNER, MANAGER
+ *   POST   /api/product-options                  thêm                                   MENU_MANAGE
+ *   PUT    /api/product-options/{id}             sửa                                    MENU_MANAGE
+ *   DELETE /api/product-options/{id}             xóa (đã có trong đơn -> 409)           MENU_MANAGE
  * </pre>
  * Gọi món kèm tùy chọn: POST /api/orders với items[].optionIds.
  */
 @Tag(name = "12. Tùy chọn món", description = "Size, topping... có giá cộng thêm, áp cho 1 danh mục hoặc mọi món, có thể trừ kho "
-        + "1 nguyên liệu. Xem: mọi người đã đăng nhập; thêm / sửa / xóa: OWNER, MANAGER")
+        + "1 nguyên liệu. Xem: mọi người đã đăng nhập; thêm / sửa / xóa: MENU_MANAGE")
 @RestController
 @RequestMapping("/api/product-options")
 public class ProductOptionController extends CrudController<OptionRequest, OptionResponse> {

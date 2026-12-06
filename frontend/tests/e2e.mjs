@@ -2,11 +2,12 @@
 // KIỂM THỬ ĐẦU-CUỐI (end-to-end) GIAO DIỆN APP bằng Chrome chạy ẩn (headless), điều khiển qua
 // Chrome DevTools Protocol - không cần cài thêm thư viện, chỉ cần Node.js 22+ và Google Chrome.
 //
-// Kịch bản bán hàng 1 ca: nhân viên đăng nhập -> chạm bàn trống, chọn món (phiếu nháp còn sau khi đóng)
+// Kịch bản bán hàng 1 ca: thu ngân đăng nhập -> mở ca (Ca & két) -> chạm bàn trống, chọn món (phiếu nháp còn sau khi đóng)
 // -> gửi pha chế -> màn Pha chế: Bắt đầu / Xong -> mang ra -> thu tiền mặt, tính tiền thối -> bàn trống lại
 // -> gọi thêm sau khi đã mang ra (quầy chỉ thấy món mới, không bớt được món cũ) -> bill đổi lúc đang thu tiền
-// -> đơn mang về rồi hủy (bắt buộc lý do) -> Trợ lý AI -> quản lý xem Tổng quan, sửa thực đơn / bàn, tạo tài khoản nhân viên
-// -> chủ quán mở Cài đặt.
+// -> đơn mang về rồi hủy (bắt buộc lý do) -> Trợ lý AI -> pha chế vào ca / nghỉ / ra ca (Chấm công), gửi đơn xin nghỉ
+// -> quản lý xem Tổng quan (Vận hành hôm nay), duyệt đơn, xếp lịch ca, sửa thực đơn / bàn, tạo tài khoản nhân viên
+// -> chủ quán mở Cài đặt, Phân quyền (tick quyền theo vai trò).
 // Mỗi bước chụp ảnh màn hình vào thư mục kết quả để đưa vào báo cáo.
 //
 // Chạy (backend đang chạy với dữ liệu mẫu):
@@ -122,8 +123,8 @@ ok('Sai mật khẩu -> báo lỗi', (await text()).includes('Sai tên đăng nh
 
 await uiLogin('nhanvien', 'nhanvien123');
 ok('Nhân viên đăng nhập -> Sơ đồ bàn', (await ev('location.hash')) === '#/tables');
-ok('Thanh dưới của nhân viên: Bàn, Pha chế, Đơn hàng, Trợ lý AI, Tôi (không có Tổng quan)',
-  (await ev(`[...document.querySelectorAll('.st-nav-btn')].map((b) => b.dataset.tab).join(',')`)) === 'tables,kitchen,history,chat,more');
+ok('Thanh dưới của thu ngân: Bàn, Pha chế, Đơn hàng, Ca & két, Thêm (không có Tổng quan)',
+  (await ev(`[...document.querySelectorAll('.st-nav-btn')].map((b) => b.dataset.tab).join(',')`)) === 'tables,kitchen,history,shift,more');
 ok('Sơ đồ bàn nhóm theo khu vực', (await count('.st-area')) >= 2 && (await count('.st-table')) >= 6);
 await shot('so-do-ban');
 ok('Màn trên thanh dưới (Bàn) không có nút quay lại', (await count('[data-act=back]')) === 0);
@@ -183,6 +184,23 @@ await sleep(1500);
 const ready = (await api('/api/orders/active', 'GET', null, staffToken)).data.find((o) => o.code === code);
 ok('Bắt đầu -> Xong: bill sang "Đã xong, chờ mang ra"', ready?.status === 'READY', ready?.status);
 
+// --- Ca & két: thu tiền mặt cần có ca đang mở (khối 9) ---
+await go('/shift', 1500);
+if (await count('[data-act=open-shift]')) {
+  ok('Chưa mở ca -> màn Ca & két báo "Chưa mở ca" và có nút Mở ca', (await text()).includes('Chưa mở ca'));
+  await click('[data-act=open-shift]');
+  await sleep(500);
+  await fill('.sheet input[name=openingCash]', '500000');
+  await fill('.sheet input[name=note]', 'Ca kiểm thử');
+  await shot('mo-ca');
+  await ev(`document.querySelector('.sheet form').requestSubmit(); true`);
+  await sleep(1500);
+}
+ok('Ca & két: có ca đang mở, hiện "Két phải có" và nút Thu thêm / Chi ra / Đóng ca',
+  (await text()).includes('Két phải có') && (await count('[data-act=close-shift]')) === 1);
+const cashBefore = (await api('/api/shifts/current', 'GET', null, staffToken)).data.cashSales;
+await shot('ca-ket');
+
 // --- Mang ra + thu tiền mặt ---
 await go('/tables', 1800);
 ok('Sơ đồ bàn báo "Đồ đã xong · mang ra"', await ev(`document.querySelector('.st-table[data-table="${TABLE}"]').classList.contains('pending')`));
@@ -206,6 +224,8 @@ await sleep(500);
 await closeSheets();
 await sleep(1000);
 ok('Bàn trống trở lại', await ev(`document.querySelector('.st-table[data-table="${TABLE}"]').textContent.includes('Trống')`));
+ok('Thu tiền mặt 103.000đ -> tiền mặt bán được của ca tăng đúng 103.000đ',
+  (await api('/api/shifts/current', 'GET', null, staffToken)).data.cashSales - cashBefore === 103000);
 
 // --- Gọi thêm sau khi đã mang ra: mỗi món giữ trạng thái riêng (chuẩn bị bill qua API cho nhanh) ---
 const menu = (await api('/api/products', 'GET', null, staffToken)).data;
@@ -299,6 +319,40 @@ await go('/dashboard', 1500);
 ok('Nhân viên bị chặn khỏi Tổng quan', (await ev('location.hash')) === '#/tables');
 ok('Nhân viên gọi API thống kê bị từ chối 403', (await api('/api/stats/dashboard', 'GET', null, staffToken)).status === 403);
 
+// --- PHA CHẾ: chấm công + gửi đơn xin nghỉ (khối 10) ---
+await uiLogout();
+await uiLogin('phache', 'phache123');
+ok('Pha chế đăng nhập -> vào thẳng quầy Pha chế; thanh dưới: Bàn, Pha chế, Đơn hàng, Chấm công, Thêm',
+  (await ev('location.hash')) === '#/kitchen'
+  && (await ev(`[...document.querySelectorAll('.st-nav-btn')].map((b) => b.dataset.tab).join(',')`)) === 'tables,kitchen,history,attendance,more');
+await go('/attendance', 1800);
+if (await count('[data-act=check-in]')) {
+  await click('[data-act=check-in]');
+  await sleep(1500);
+  ok('Bấm Vào ca -> "Đang làm việc", có nút Nghỉ giữa ca / Ra ca',
+    (await text()).includes('Đang làm việc') && (await count('[data-act=check-out]')) === 1);
+  await shot('cham-cong');
+  await click('[data-act=break]');
+  await sleep(1200);
+  ok('Nghỉ giữa ca -> "Đang nghỉ giữa ca", nút Tiếp tục làm', (await text()).includes('Đang nghỉ giữa ca'));
+  await click('[data-act=break]');
+  await sleep(1200);
+}
+ok('Bảng công của tôi: 1 dòng của chính mình', (await count('.st-card[data-user]')) === 1);
+await go('/hr', 1800);
+ok('Lịch ca: 7 ngày trong tuần', (await count('.hr-day')) === 7);
+await click('.st-seg-btn[data-tab=mine]');
+await sleep(1200);
+await click('[data-act=new-request]');
+await sleep(500);
+const leaveReason = 'Về quê E2E ' + Date.now().toString().slice(-5);
+await fill('.sheet textarea[name=reason]', leaveReason);
+await shot('gui-don');
+await ev(`document.querySelector('.sheet form').requestSubmit(); true`);
+await sleep(1500);
+ok('Gửi đơn xin nghỉ ngày mai -> đơn "Chờ duyệt" trong Đơn của tôi', (await text()).includes(leaveReason) && (await text()).includes('Chờ duyệt'));
+await shot('don-cua-toi');
+
 // --- QUẢN LÝ ---
 await uiLogout();
 await uiLogin('quanly', 'quanly123');
@@ -306,8 +360,39 @@ ok('Quản lý đăng nhập -> Tổng quan', (await ev('location.hash')) === '#
 await sleep(1000);
 const dash = await text();
 ok('Tổng quan có doanh thu (tách tiền mặt) và món bán chạy', dash.includes('Doanh thu hôm nay') && dash.includes('Tiền mặt') && dash.includes('Cà phê sữa đá'));
+ok('Tổng quan có thẻ "Vận hành hôm nay" (ca & két, người đang làm, đơn chờ duyệt)',
+  (await text()).includes('Vận hành hôm nay') && (await count('.st-op')) === 3);
 await shot('tong-quan');
 ok('Chuông thông báo có số chưa đọc (đơn mới từ nhân viên)', !!(await ev(`document.querySelector('.st-bell .st-badge')?.textContent`)));
+
+await go('/hr', 1800);
+await click('.st-seg-btn[data-tab=inbox]');
+await sleep(1500);
+ok('Duyệt đơn: thấy đơn xin nghỉ của pha chế', (await text()).includes(leaveReason));
+await shot('duyet-don');
+await ev(`[...document.querySelectorAll('.st-card[data-request]')].find((c) => c.innerText.includes(${JSON.stringify(leaveReason)})).querySelector('[data-act=approve]').click(); true`);
+await sleep(600);
+await ev(`document.querySelector('.sheet form').requestSubmit(); true`);
+await sleep(1500);
+ok('Duyệt đơn -> đơn rời khỏi danh sách chờ duyệt', !(await text()).includes(leaveReason));
+await click('.st-seg-btn[data-tab=schedule]');
+await sleep(1500);
+ok('Quản lý có nút Xếp ca và Chép sang tuần sau', (await count('[data-act=add-schedule]')) === 1 && (await count('[data-act=copy-week]')) === 1);
+const slots0 = await count('.hr-slot');
+await click('[data-act=add-schedule]');
+await sleep(600);
+ok('Form Xếp ca: chọn nhân viên, ngày, giờ bắt đầu / kết thúc', (await count('.sheet select[name=userId] option')) >= 5 && (await count('.sheet input[type=time]')) === 2);
+await ev(`(() => { const s = document.querySelector('.sheet select[name=userId]'); s.value = [...s.options].find((o) => o.text.startsWith('Nhân viên bán hàng')).value; return true; })()`);
+await fill('.sheet input[name=startTime]', '06:30');
+await fill('.sheet input[name=endTime]', '14:00');
+await fill('.sheet input[name=note]', 'Ca sáng');
+await ev(`document.querySelector('.sheet form').requestSubmit(); true`);
+await sleep(1500);
+ok('Xếp ca xong -> lịch tuần hiện ca 06:30 – 14:00 của thu ngân', (await count('.hr-slot')) === slots0 + 1 && (await text()).includes('06:30 – 14:00'));
+await shot('lich-ca');
+await go('/attendance', 1800);
+ok('Quản lý xem bảng công cả quán (nhiều người) + nút Lương giờ', (await count('.st-card[data-user]')) >= 5 && (await count('[data-act=rates]')) === 1);
+await shot('bang-cong');
 
 await go('/manage', 2000);
 ok('Thực đơn & bàn: danh sách món có ảnh', (await count('.crud-item')) >= 10);
@@ -350,7 +435,8 @@ await sleep(500);
 await fill('.sheet input[name=fullName]', 'Nhân viên E2E');
 await fill('.sheet input[name=username]', newUser);
 await fill('.sheet input[name=password]', 'matkhau1');
-ok('Quản lý chỉ được chọn vai trò Nhân viên bán hàng', (await ev(`[...document.querySelectorAll('.sheet select[name=role] option')].map((o) => o.value).join(',')`)) === 'STAFF');
+ok('Quản lý chỉ chọn được 4 vai trò nhân viên (Thu ngân, Pha chế, Phục vụ, Giao hàng)',
+  (await ev(`[...document.querySelectorAll('.sheet select[name=role] option')].map((o) => o.value).join(',')`)) === 'CASHIER,BARISTA,WAITER,DELIVERY');
 await ev(`document.querySelector('.sheet form').requestSubmit(); true`);
 await sleep(1500);
 ok('Tạo tài khoản nhân viên mới', await ev(`!!document.querySelector('.st-card[data-user="${newUser}"]')`));
@@ -365,8 +451,8 @@ await uiLogout();
 await uiLogin('chu', 'chu123');
 await go('/more', 1200);
 const moreItems = await ev(`[...document.querySelectorAll('.st-menu-item[data-menu]')].map((b) => b.dataset.menu)`);
-ok('Chủ quán: mục Thêm có Trợ lý AI, Thực đơn & bàn, Nhân viên, Cài đặt',
-  ['Trợ lý AI', 'Thực đơn & bàn', 'Nhân viên', 'Cài đặt quán & AI'].every((t) => moreItems.includes(t)), moreItems.join(', '));
+ok('Chủ quán: mục Thêm có Trợ lý AI, Thực đơn & bàn, Nhân viên, Phân quyền, Cài đặt',
+  ['Trợ lý AI', 'Thực đơn & bàn', 'Nhân viên', 'Phân quyền', 'Cài đặt quán & AI'].every((t) => moreItems.includes(t)), moreItems.join(', '));
 ok('Không còn chữ "null" / "undefined" lọt ra màn hình', !/\bnull\b|\bundefined\b/.test(await text()));
 await shot('them-chu-quan');
 await click('.st-menu-item[data-menu="Cài đặt quán & AI"]');
@@ -382,6 +468,22 @@ ok('Nhân viên (mở từ Thêm) cũng có nút quay lại', (await count('[dat
 await go('/settings', 2000);
 ok('Trang cài đặt quán & AI', (await text()).includes('Trợ lý AI') && (await text()).includes('Thông tin quán'));
 await shot('cai-dat');
+
+// --- Phân quyền (khối 2): chọn vai trò -> tick quyền; chủ quán khóa sẵn mọi quyền ---
+await go('/permissions', 1800);
+ok('Phân quyền: 6 vai trò, 14 ô quyền', (await count('.st-role-chip[data-role]')) === 6 && (await count('input[data-perm]')) === 14);
+await click('.st-role-chip[data-role=WAITER]');
+await sleep(300);
+ok('Phục vụ mặc định: có Gọi món + Thu tiền, không có Pha chế',
+  await ev(`document.querySelector('input[data-perm=ORDER]').checked && document.querySelector('input[data-perm=PAYMENT]').checked && !document.querySelector('input[data-perm=KITCHEN]').checked`));
+await click('input[data-perm=KITCHEN]');
+await sleep(300);
+ok('Tick thêm quyền -> nút Lưu bật, vai trò có dấu "chưa lưu"',
+  await ev(`!document.querySelector('[data-act=save-perms]').disabled`) && (await text()).includes('Chưa lưu'));
+await shot('phan-quyen');
+await click('.st-role-chip[data-role=ADMIN]');
+await sleep(300);
+ok('Chủ quán: mọi ô tick sẵn và khóa', await ev(`[...document.querySelectorAll('input[data-perm]')].every((i) => i.checked && i.disabled)`));
 
 // =============================== KẾT QUẢ ===============================
 console.log('== Kiểm thử giao diện AICF Coffee · app bán hàng ==');

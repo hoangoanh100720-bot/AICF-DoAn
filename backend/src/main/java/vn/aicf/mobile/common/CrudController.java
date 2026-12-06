@@ -30,7 +30,8 @@ import java.util.Map;
  * </pre>
  *
  * Lớp con chỉ cần gắn {@code @RestController @RequestMapping("/api/...")} và trả về service tương ứng.
- * Quyền truy cập (ai được thêm/sửa/xóa) cấu hình tập trung theo đường dẫn trong SecurityConfig.
+ * Quyền truy cập (ai được thêm/sửa/xóa) cấu hình tập trung theo đường dẫn trong SecurityConfig:
+ * thực đơn, bàn, size / topping cần quyền MENU_MANAGE; nguyên liệu cần INVENTORY_MANAGE.
  *
  * @param <REQ> DTO nhận vào
  * @param <RES> DTO trả ra
@@ -58,19 +59,19 @@ public abstract class CrudController<REQ, RES> {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Thêm (OWNER, MANAGER)")
+    @Operation(summary = "Thêm (cần quyền quản lý)")
     public RES create(@Valid @RequestBody REQ request) {
         return service().create(request);
     }
 
     @PutMapping("/{id}")
-    @Operation(summary = "Sửa (OWNER, MANAGER)")
+    @Operation(summary = "Sửa (cần quyền quản lý)")
     public RES update(@PathVariable Long id, @Valid @RequestBody REQ request) {
         return service().update(id, request);
     }
 
     @DeleteMapping("/{id}")
-    @Operation(summary = "Xóa (OWNER, MANAGER)")
+    @Operation(summary = "Xóa (cần quyền quản lý)")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         service().delete(id);
         return ResponseEntity.noContent().build();

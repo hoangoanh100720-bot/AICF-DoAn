@@ -58,7 +58,7 @@ apply from: 'capacitor.build.gradle'
 def webDir = file('../../www')
 def publicDir = file('src/main/assets/public')
 tasks.register('copyWebAssets', Sync) {
-    from webDir
+    from(webDir) { exclude 'build/**', '.gradle/**' }   // phòng hờ: không chép thư mục build vào app
     into publicDir
     preserve { include 'cordova.js', 'cordova_plugins.js' }
     doLast {

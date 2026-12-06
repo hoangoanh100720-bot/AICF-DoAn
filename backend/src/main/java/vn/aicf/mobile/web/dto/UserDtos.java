@@ -6,10 +6,12 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import vn.aicf.mobile.domain.Perm;
 import vn.aicf.mobile.domain.Role;
 import vn.aicf.mobile.domain.User;
 
 import java.time.LocalDateTime;
+import java.util.Set;
 
 /** DTO cho nhóm API người dùng /api/users. */
 public final class UserDtos {
@@ -17,16 +19,20 @@ public final class UserDtos {
     private UserDtos() {
     }
 
-    /** Thông tin người dùng trả về cho app (KHÔNG có mật khẩu). */
+    /**
+     * Thông tin người dùng trả về cho app (KHÔNG có mật khẩu).
+     * permissions: quyền theo vai trò (màn Phân quyền) - app dùng để ẩn / hiện màn hình, nút bấm.
+     */
     public record UserResponse(Long id, String username, String fullName, String email, String phone,
                                String avatarUrl, Role role,
-                               @Schema(example = "Nhân viên bán hàng") String roleLabel,
-                               boolean active, boolean hasPassword, LocalDateTime createdAt) {
+                               @Schema(example = "Thu ngân") String roleLabel,
+                               boolean active, boolean hasPassword, LocalDateTime createdAt,
+                               @Schema(example = "[\"ORDER\",\"KITCHEN\",\"PAYMENT\"]") Set<Perm> permissions) {
 
-        public static UserResponse of(User u) {
+        public static UserResponse of(User u, Set<Perm> permissions) {
             return new UserResponse(u.getId(), u.getUsername(), u.getFullName(), u.getEmail(), u.getPhone(),
                     u.getAvatarUrl(), u.getRole(), u.getRole().label(), u.isActive(), u.getPasswordHash() != null,
-                    u.getCreatedAt());
+                    u.getCreatedAt(), permissions);
         }
     }
 
@@ -58,7 +64,8 @@ public final class UserDtos {
 
             @Size(max = 20) String phone,
 
-            @Schema(description = "Quản lý chỉ tạo được STAFF") @NotNull(message = "chọn vai trò") Role role) {
+            @Schema(description = "Quản lý chỉ tạo được CASHIER, BARISTA, WAITER, DELIVERY", example = "CASHIER")
+            @NotNull(message = "chọn vai trò") Role role) {
     }
 
     /**

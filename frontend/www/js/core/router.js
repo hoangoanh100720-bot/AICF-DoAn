@@ -3,10 +3,10 @@
  *
  * Khai báo route:
  *   { path: '/staff', title: 'Nhân viên', load: () => import('../pages/staff.js'),
- *     auth: true, roles: ['OWNER', 'MANAGER'] }
+ *     auth: true, allow: (user) => can(user, 'USER_MANAGE') }
  * - load: import() ĐỘNG -> chỉ tải code của màn hình khi mở tới (app khởi động nhanh hơn)
  * - auth: cần đăng nhập (chưa đăng nhập -> chuyển tới /login?next=<màn đang mở>);
- *   roles: chỉ các vai trò này được vào (không khai báo = mọi vai trò)
+ *   allow: hàm hỏi người dùng có được vào không (theo quyền tick ở màn Phân quyền; không khai báo = ai cũng vào)
  *
  * Mỗi trang là 1 hàm render(ctx) trả về phần tử DOM (hoặc Promise). ctx gồm:
  *   params  : tham số trên đường dẫn, vd { id: '12' }
@@ -59,7 +59,7 @@ export class Router {
     // Màn cần đăng nhập: đưa sang Đăng nhập, kèm ?next= để đăng nhập xong quay lại đúng màn đang muốn mở
     if (route.auth && !user) return this.go('/login?next=' + encodeURIComponent(rawPath));
     if (route.guestOnly && user) return this.go(this.homeFor(user));
-    if (route.roles && user && !route.roles.includes(user.role)) return this.go(this.homeFor(user));
+    if (route.allow && user && !route.allow(user)) return this.go(this.homeFor(user));
 
     // Dọn dẹp màn hình cũ
     this.cleanups.forEach((fn) => { try { fn(); } catch { /* bỏ qua */ } });

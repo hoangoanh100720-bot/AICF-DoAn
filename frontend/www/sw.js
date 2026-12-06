@@ -6,7 +6,7 @@
    Đổi nội dung file trong danh sách cache -> tăng CACHE_VERSION để người dùng nhận bản mới.
    ============================================================================= */
 
-const CACHE_VERSION = 'aicf-ban-hang-v8';   // v8: nhắc nối SePay dưới mã QR; v7: SePay tự xác nhận chuyển khoản; v6: size / topping; v5: trạng thái từng món, chống gửi trùng, hủy đơn có lý do
+const CACHE_VERSION = 'aicf-ban-hang-v9';   // v9: phân quyền 6 vai trò, ca & két, chấm công, lịch ca & đơn, repository tách theo khối; v8: nhắc nối SePay dưới mã QR; v7: SePay tự xác nhận chuyển khoản; v6: size / topping; v5: trạng thái từng món, chống gửi trùng, hủy đơn có lý do
 
 /** Các file "vỏ app" tải sẵn ngay khi cài service worker. */
 const APP_SHELL = [
@@ -32,14 +32,24 @@ const APP_SHELL = [
   './js/data/cart.js',
   './js/data/local-db.js',
   './js/data/repositories.js',
+  './js/data/repo/ai-repo.js',
+  './js/data/repo/auth-repo.js',
+  './js/data/repo/hr-repo.js',
+  './js/data/repo/inventory-repo.js',
+  './js/data/repo/menu-repo.js',
+  './js/data/repo/order-repo.js',
+  './js/data/repo/shift-repo.js',
+  './js/data/repo/system-repo.js',
   './js/data/session.js',
   './js/firebase/firebase-config.js',
   './js/firebase/firebase.js',
   './js/firebase/push.js',
+  './js/pages/attendance.js',
   './js/pages/bill.js',
   './js/pages/chat.js',
   './js/pages/dashboard.js',
   './js/pages/history.js',
+  './js/pages/hr.js',
   './js/pages/inventory.js',
   './js/pages/kitchen.js',
   './js/pages/login.js',
@@ -48,9 +58,11 @@ const APP_SHELL = [
   './js/pages/notifications.js',
   './js/pages/options.js',
   './js/pages/payment.js',
+  './js/pages/permissions.js',
   './js/pages/picker.js',
   './js/pages/register.js',
   './js/pages/settings.js',
+  './js/pages/shift.js',
   './js/pages/staff.js',
   './js/pages/tables.js',
   './js/ui/components.js',

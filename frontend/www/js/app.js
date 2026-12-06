@@ -1,8 +1,9 @@
 /**
- * ĐIỂM KHỞI ĐỘNG CỦA APP (app bán hàng nội bộ: chủ quán, quản lý, nhân viên bán hàng).
+ * ĐIỂM KHỞI ĐỘNG CỦA APP (app bán hàng nội bộ cho 6 vai trò: chủ quán, quản lý, thu ngân, pha chế, phục vụ, giao hàng).
  *
- * Thứ tự: mở LocalDb (SQLite / localStorage) -> nạp phiên đăng nhập -> dựng khung app (thanh trên + thanh dưới
- * theo vai trò, giống app nhân viên AICF) + router -> đăng ký service worker (PWA) -> định kỳ đếm thông báo.
+ * Thứ tự: mở LocalDb (SQLite / localStorage) -> nạp phiên đăng nhập -> tải lại quyền mới nhất -> dựng khung app
+ * (thanh trên + thanh dưới theo QUYỀN, giống app nhân viên AICF) + router -> đăng ký service worker (PWA)
+ * -> định kỳ đếm thông báo.
  *
  * Cấu trúc thư mục js/:
  *   core/      hạ tầng dùng chung, không biết gì về nghiệp vụ (HTTP, router, store, DOM, định dạng)
@@ -13,50 +14,63 @@
  */
 import { IS_NATIVE, UNREAD_POLL_MS } from './config.js';
 import { h, mount } from './core/dom.js';
-import { initials, ROLE_LABEL } from './core/format.js';
+import { can, initials, ROLE_LABEL } from './core/format.js';
 import { Router } from './core/router.js';
 import { appState } from './core/store.js';
 import { initLocalDb } from './data/local-db.js';
-import { notificationRepo, settingsRepo } from './data/repositories.js';
+import { notificationRepo, settingsRepo, userRepo } from './data/repositories.js';
 import { session } from './data/session.js';
 import { closeAllSheets, closeTopSheet, errorState, setBackAction } from './ui/components.js';
 import { icon } from './ui/icons.js';
 
 /* ------------------------------ Các màn hình ------------------------------ */
 
-const ALL = ['OWNER', 'MANAGER', 'STAFF'];
-const MANAGERS = ['OWNER', 'MANAGER'];
+/** Màn chỉ hiện khi người dùng có 1 trong các quyền này (tick ở màn Phân quyền; chủ quán có mọi quyền). */
+const perm = (...perms) => (user) => can(user, ...perms);
 
 /**
- * Danh sách màn hình theo THỨ TỰ trên thanh điều hướng. Mỗi vai trò thấy các màn mình được phép;
- * 4 màn đầu nằm trên thanh, phần còn lại vào mục "Thêm" (cùng cách làm của app nhân viên AICF).
- * nav: false = không có nút riêng (mở từ màn khác).
+ * Danh sách màn hình theo THỨ TỰ trên thanh điều hướng. Mỗi người thấy các màn mình có quyền;
+ * tối đa 5 nút trên thanh, nhiều hơn thì 4 nút + "Thêm" (cùng cách làm của app nhân viên AICF).
+ * nav: false = không có nút riêng (mở từ màn khác). Không có allow = ai đăng nhập cũng vào được.
+ * Ví dụ thanh dưới: thu ngân = Bàn, Pha chế, Đơn hàng, Ca & két, Thêm; pha chế = Bàn, Pha chế, Đơn hàng, Chấm công, Thêm.
  */
 const VIEWS = [
-  { id: 'dashboard', path: '/dashboard', title: 'Tổng quan', icon: 'home', roles: MANAGERS, load: () => import('./pages/dashboard.js') },
-  { id: 'tables', path: '/tables', title: 'Bàn', icon: 'grid', roles: ALL, load: () => import('./pages/tables.js') },
-  { id: 'kitchen', path: '/kitchen', title: 'Pha chế', icon: 'coffee', roles: ALL, load: () => import('./pages/kitchen.js') },
-  { id: 'history', path: '/history', title: 'Đơn hàng', icon: 'clipboard', roles: ALL, load: () => import('./pages/history.js') },
-  { id: 'chat', path: '/chat', title: 'Trợ lý AI', icon: 'chat', roles: ALL, load: () => import('./pages/chat.js') },
-  { id: 'manage', path: '/manage', title: 'Thực đơn & bàn', icon: 'book', roles: MANAGERS, load: () => import('./pages/manage.js') },
-  { id: 'inventory', path: '/inventory', title: 'Kho nguyên liệu', icon: 'bag', roles: MANAGERS, load: () => import('./pages/inventory.js') },
-  { id: 'staff', path: '/staff', title: 'Nhân viên', icon: 'users', roles: MANAGERS, load: () => import('./pages/staff.js') },
-  { id: 'settings', path: '/settings', title: 'Cài đặt quán & AI', icon: 'settings', roles: ['OWNER'], load: () => import('./pages/settings.js') },
-  { id: 'notifications', path: '/notifications', title: 'Thông báo', icon: 'bell', roles: ALL, nav: false, load: () => import('./pages/notifications.js') },
-  { id: 'more', path: '/more', title: 'Thêm', icon: 'more', roles: ALL, nav: false, load: () => import('./pages/more.js') },
+  { id: 'dashboard', path: '/dashboard', title: 'Tổng quan', icon: 'home', allow: perm('STATS_VIEW'), load: () => import('./pages/dashboard.js') },
+  { id: 'tables', path: '/tables', title: 'Bàn', icon: 'grid', allow: perm('ORDER'), load: () => import('./pages/tables.js') },
+  { id: 'kitchen', path: '/kitchen', title: 'Pha chế', icon: 'coffee', allow: perm('KITCHEN'), load: () => import('./pages/kitchen.js') },
+  { id: 'history', path: '/history', title: 'Đơn hàng', icon: 'clipboard', allow: perm('ORDER', 'STATS_VIEW'), load: () => import('./pages/history.js') },
+  { id: 'shift', path: '/shift', title: 'Ca & két', icon: 'dollar', allow: perm('SHIFT_OPEN', 'SHIFT_MANAGE'), load: () => import('./pages/shift.js') },
+  { id: 'attendance', path: '/attendance', title: 'Chấm công', icon: 'clock', allow: perm('ATTENDANCE', 'HR_MANAGE'), load: () => import('./pages/attendance.js') },
+  { id: 'hr', path: '/hr', title: 'Lịch ca & đơn', icon: 'calendar', allow: perm('ATTENDANCE', 'HR_MANAGE'), load: () => import('./pages/hr.js') },
+  { id: 'chat', path: '/chat', title: 'Trợ lý AI', icon: 'chat', allow: perm('AI_CHAT'), load: () => import('./pages/chat.js') },
+  { id: 'manage', path: '/manage', title: 'Thực đơn & bàn', icon: 'book', allow: perm('MENU_MANAGE'), load: () => import('./pages/manage.js') },
+  { id: 'inventory', path: '/inventory', title: 'Kho nguyên liệu', icon: 'bag', allow: perm('INVENTORY_MANAGE'), load: () => import('./pages/inventory.js') },
+  { id: 'staff', path: '/staff', title: 'Nhân viên', icon: 'users', allow: perm('USER_MANAGE'), load: () => import('./pages/staff.js') },
+  { id: 'permissions', path: '/permissions', title: 'Phân quyền', icon: 'shield', allow: (u) => u?.role === 'ADMIN', load: () => import('./pages/permissions.js') },
+  { id: 'settings', path: '/settings', title: 'Cài đặt quán & AI', icon: 'settings', allow: perm('SETTINGS'), load: () => import('./pages/settings.js') },
+  { id: 'notifications', path: '/notifications', title: 'Thông báo', icon: 'bell', nav: false, load: () => import('./pages/notifications.js') },
+  { id: 'more', path: '/more', title: 'Thêm', icon: 'more', nav: false, load: () => import('./pages/more.js') },
 ];
 
 const routes = [
   { path: '/login', load: () => import('./pages/login.js'), guestOnly: true, bare: true },
   { path: '/register', load: () => import('./pages/register.js'), guestOnly: true, bare: true },   // đăng ký bằng Firebase
-  ...VIEWS.map((v) => ({ path: v.path, load: v.load, auth: true, roles: v.roles, view: v.id })),
+  ...VIEWS.map((v) => ({ path: v.path, load: v.load, auth: true, allow: v.allow, view: v.id })),
 ];
 
-const allowed = (user) => VIEWS.filter((v) => user && v.roles.includes(user.role));
+const allowed = (user) => VIEWS.filter((v) => user && (!v.allow || v.allow(user)));
 const navViews = (user) => allowed(user).filter((v) => v.nav !== false);
 
-/** Màn hình đầu tiên theo vai trò: chủ quán / quản lý xem Tổng quan, nhân viên vào thẳng sơ đồ Bàn. */
-const homeFor = (user) => (!user ? '/login' : navViews(user)[0].path);
+/**
+ * Màn hình đầu tiên theo quyền: chủ quán / quản lý xem Tổng quan, thu ngân / phục vụ vào sơ đồ Bàn,
+ * người pha chế (có quyền KITCHEN nhưng không thu tiền) vào thẳng quầy Pha chế.
+ * Bị bỏ hết quyền thì vào mục "Thêm" (vẫn đổi mật khẩu, đăng xuất được).
+ */
+const homeFor = (user) => {
+  if (!user) return '/login';
+  if (can(user, 'KITCHEN') && !can(user, 'PAYMENT') && !can(user, 'STATS_VIEW')) return '/kitchen';
+  return navViews(user)[0]?.path || '/more';
+};
 
 /** Các màn nằm trên thanh dưới: tối đa 5 nút; nhiều hơn thì 4 nút + "Thêm". */
 const barViews = (user) => { const all = navViews(user); return all.slice(0, all.length > 5 ? 4 : 5); };
@@ -154,16 +168,36 @@ async function refreshShop() {
   } catch { /* mất mạng: giữ thông tin cũ */ }
 }
 
+/**
+ * Tải lại hồ sơ + QUYỀN mới nhất từ máy chủ (chủ quán vừa tick / bỏ tick, vừa đổi vai trò...) để thanh điều hướng
+ * hiện đúng màn hình mà không phải đăng xuất. Gọi lúc mở app và mỗi lần app quay lại màn hình.
+ */
+async function refreshMe() {
+  if (!appState.get().user || document.hidden) return;
+  try {
+    const me = await userRepo.me();
+    if (JSON.stringify(me) !== JSON.stringify(appState.get().user)) await session.setUser(me);
+  } catch { /* mất mạng: dùng thông tin đã lưu */ }
+}
+
 async function start() {
   await initLocalDb();
   await session.load();
+  // Phiên cũ (đăng nhập trước khi có phân quyền) chưa có danh sách quyền -> chờ lấy xong mới vẽ;
+  // đã có thì vẽ ngay bằng quyền đã lưu, tải lại ở nền (mất mạng không làm app mở chậm)
+  if (appState.get().user && !appState.get().user.permissions) await refreshMe();
+  else refreshMe();
 
   let lastUser = appState.get().user;
+  const permKey = (u) => (u ? u.role + ':' + (u.permissions || []).join(',') : '');
   appState.subscribe((s) => {
     renderShell();
     if (s.user !== lastUser) {
+      // Đang dùng app mà quyền đổi (chủ quán vừa bỏ tick) -> vẽ lại màn hiện tại: màn không còn quyền thì về trang đầu
+      const permsChanged = lastUser && s.user && permKey(lastUser) !== permKey(s.user);
       lastUser = s.user;
       if (s.user) refreshUnread();
+      if (permsChanged) router.resolve();
     }
   });
 
@@ -173,6 +207,7 @@ async function start() {
   setInterval(refreshUnread, UNREAD_POLL_MS);
   setInterval(refreshShop, 5 * 60_000); // nhãn "Đang mở cửa" tự đổi theo giờ
   document.addEventListener('visibilitychange', refreshUnread);
+  document.addEventListener('visibilitychange', refreshMe);
 
   // PWA: đăng ký service worker (trong app Android không cần vì giao diện đã nằm sẵn trong máy)
   if ('serviceWorker' in navigator && !IS_NATIVE && window.isSecureContext) {

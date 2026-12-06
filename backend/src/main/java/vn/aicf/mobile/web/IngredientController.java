@@ -36,7 +36,7 @@ import java.util.List;
  *   GET    /api/ingredients/forecast           dự báo + gợi ý nhập hàng (Trợ lý AI cũng dùng)
  * Công thức món: xem RecipeController.
  * </pre>
- * Xem: mọi người đã đăng nhập (nhân viên biết món nào sắp hết); thêm / sửa / nhập / kiểm kho / công thức: OWNER, MANAGER
+ * Xem: mọi người đã đăng nhập (nhân viên biết món nào sắp hết); thêm / sửa / nhập / kiểm kho / công thức: INVENTORY_MANAGE
  * (cấu hình theo đường dẫn trong SecurityConfig).
  */
 @Tag(name = "11. Nguyên liệu", description = "Kho nguyên liệu: tồn kho, nhập hàng, kiểm kho, công thức món (tự trừ kho khi pha xong), gợi ý nhập hàng")
@@ -56,13 +56,13 @@ public class IngredientController extends CrudController<IngredientRequest, Ingr
     }
 
     @PostMapping("/{id}/import")
-    @Operation(summary = "Nhập hàng: cộng thêm vào tồn kho (OWNER, MANAGER)")
+    @Operation(summary = "Nhập hàng: cộng thêm vào tồn kho (INVENTORY_MANAGE)")
     public IngredientResponse importStock(@AuthenticationPrincipal AuthUser me, @PathVariable Long id, @Valid @RequestBody ImportRequest r) {
         return inventory.importStock(me, id, r.quantity(), r.note());
     }
 
     @PostMapping("/{id}/adjust")
-    @Operation(summary = "Kiểm kho: đặt tồn kho = số đếm thực tế, ghi lại chênh lệch (OWNER, MANAGER)")
+    @Operation(summary = "Kiểm kho: đặt tồn kho = số đếm thực tế, ghi lại chênh lệch (INVENTORY_MANAGE)")
     public IngredientResponse adjust(@AuthenticationPrincipal AuthUser me, @PathVariable Long id, @Valid @RequestBody AdjustRequest r) {
         return inventory.adjustStock(me, id, r.actualStock(), r.note());
     }

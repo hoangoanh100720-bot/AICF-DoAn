@@ -10,7 +10,7 @@
  */
 import { BOARD_REFRESH_MS } from '../config.js';
 import { h, mount } from '../core/dom.js';
-import { CANCEL_REASONS, hm, isManager, ITEM_STAGE, money, NEXT_STEP, PAYMENT_LABEL } from '../core/format.js';
+import { can, CANCEL_REASONS, hm, ITEM_STAGE, money, NEXT_STEP, PAYMENT_LABEL } from '../core/format.js';
 import { appState } from '../core/store.js';
 import { orderRepo } from '../data/repositories.js';
 import { confirmBox, emptyState, pill, poll, reasonBox, sheet, spinner, statusPill, toast, toastError } from '../ui/components.js';
@@ -103,12 +103,14 @@ export function openBill({ orderId = null, tableId = null, title, onClosed }) {
 
   function openFooter(o) {
     const user = appState.get().user;
-    const next = NEXT_STEP[o.status];
+    // Bắt đầu pha / Xong cần quyền Pha chế (KITCHEN); "Đã mang ra" thì ai làm đơn cũng bấm được
+    const step = NEXT_STEP[o.status];
+    const next = step && (step.status === 'SERVED' || can(user, 'KITCHEN')) ? step : null;
     const nextBtn = next ? h('button', { class: 'btn btn-' + next.kind, type: 'button', 'data-act': 'next' }, next.label) : null;
     if (nextBtn) nextBtn.addEventListener('click', act(nextBtn, () => orderRepo.setStatus(o.id, next.status)));
-    // Nhân viên chỉ hủy được bill chưa có món nào pha; quản lý / chủ quán hủy được mọi bill chưa thu tiền (luật ở backend)
+    // Nhân viên chỉ hủy được bill chưa có món nào pha; người có quyền ORDER_CANCEL hủy được mọi bill chưa thu tiền (luật ở backend)
     const madeSome = o.items.some((i) => i.stage !== 'PENDING');
-    const canCancel = !o.paid && (isManager(user) || (o.status === 'NEW' && !madeSome));
+    const canCancel = !o.paid && (can(user, 'ORDER_CANCEL') || (o.status === 'NEW' && !madeSome && can(user, 'ORDER')));
     const cancelBtn = canCancel ? h('button', { class: 'btn btn-ghost danger', type: 'button', 'data-act': 'cancel' }, 'Hủy đơn') : null;
     cancelBtn?.addEventListener('click', async () => {
       const reason = await reasonBox({
@@ -120,9 +122,10 @@ export function openBill({ orderId = null, tableId = null, title, onClosed }) {
     });
     return h('div', { class: 'st-foot-stack' },
       h('div', { class: 'st-actions' },
-        o.paid ? null : h('button', { class: 'btn btn-ghost', type: 'button', 'data-act': 'add', onclick: () => addItems() }, icon('plus', 16), 'Thêm món'),
+        o.paid || !can(user, 'ORDER') ? null
+          : h('button', { class: 'btn btn-ghost', type: 'button', 'data-act': 'add', onclick: () => addItems() }, icon('plus', 16), 'Thêm món'),
         nextBtn, cancelBtn),
-      o.paid ? null : h('button', { class: 'btn btn-ok btn-lg btn-block', type: 'button', 'data-act': 'pay',
+      o.paid || !can(user, 'PAYMENT') ? null : h('button', { class: 'btn btn-ok btn-lg btn-block', type: 'button', 'data-act': 'pay',
         onclick: () => openPayment(o, () => after()) }, 'Thu tiền ' + money(o.totalAmount)));
   }
 

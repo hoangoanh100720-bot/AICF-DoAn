@@ -24,6 +24,25 @@ allprojects {
     }
 }
 
+// Module :web = giao diện app (frontend/www). Khai báo cả thư mục là "resources" để ở chế độ xem *Android*
+// của Android Studio bấm mở được web như các module khác (không có dòng này thì web chỉ hiện ở chế độ *Project*).
+// Không đặt build.gradle trong frontend/www (thư mục đó được chép nguyên vào app), nên cấu hình ở đây.
+// Thư mục build của :web để ở frontend/android/build/web, không lẫn vào frontend/www.
+project(':web') {
+    apply plugin: 'java'
+    layout.buildDirectory = rootProject.layout.buildDirectory.dir('web')
+    sourceSets {
+        main {
+            java.srcDirs = []
+            resources.srcDirs = ['.']
+        }
+        test {
+            java.srcDirs = []
+            resources.srcDirs = []
+        }
+    }
+}
+
 task clean(type: Delete) {
     delete rootProject.buildDir
 }

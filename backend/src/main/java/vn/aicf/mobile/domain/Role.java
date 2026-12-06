@@ -1,18 +1,27 @@
 package vn.aicf.mobile.domain;
 
 /**
- * Vai trò trong quán (cột users.role). App chỉ dùng NỘI BỘ quán, không có tài khoản khách hàng.
- * <ul>
- *   <li>OWNER   - chủ quán: toàn quyền; cài đặt quán, khóa API AI, quản lý mọi tài khoản</li>
- *   <li>MANAGER - quản lý: thực đơn, bàn, thống kê, quản lý tài khoản nhân viên bán hàng</li>
- *   <li>STAFF   - nhân viên bán hàng: sơ đồ bàn, gọi món, pha chế, thanh toán</li>
- * </ul>
- * Spring Security dùng dạng "ROLE_OWNER"... (xem JwtAuthFilter).
+ * 6 VAI TRÒ trong quán (cột users.role), giống app nhân viên AICF. App chỉ dùng NỘI BỘ quán, không có tài khoản khách.
+ * <pre>
+ *   Vai trò    Tên hiển thị   Việc chính (quyền MẶC ĐỊNH, chủ quán tick lại được ở màn Phân quyền)
+ *   ADMIN      Chủ quán       Toàn quyền, luôn có mọi quyền (không bỏ tick được, tránh quán bị "khóa ngoài")
+ *   MANAGER    Quản lý        Thực đơn, kho, thống kê, tài khoản nhân viên, xem mọi ca két, xếp lịch, duyệt đơn
+ *   CASHIER    Thu ngân       Gọi món, pha chế, thu tiền, mở / đóng ca két
+ *   BARISTA    Pha chế        Màn pha chế (nhận món, báo xong), chấm công
+ *   WAITER     Phục vụ        Sơ đồ bàn, gọi món, mang ra, thu tiền tại bàn
+ *   DELIVERY   Giao hàng      Xem đơn mang đi, chấm công
+ * </pre>
+ * Vai trò chỉ là "nhóm người"; việc ai ĐƯỢC LÀM GÌ do bảng role_permissions quyết định
+ * (xem {@link Perm} và PermissionService). Spring Security nhận cả "ROLE_ADMIN" lẫn "PERM_PAYMENT"... (JwtAuthFilter).
+ * Thứ tự khai báo = thứ tự hiện trong danh sách nhân viên (chủ quán trước).
  */
 public enum Role {
-    OWNER("Chủ quán"),
+    ADMIN("Chủ quán"),
     MANAGER("Quản lý"),
-    STAFF("Nhân viên bán hàng");
+    CASHIER("Thu ngân"),
+    BARISTA("Pha chế"),
+    WAITER("Phục vụ"),
+    DELIVERY("Giao hàng");
 
     private final String label;
 
@@ -25,8 +34,11 @@ public enum Role {
         return label;
     }
 
-    /** Chủ quán hoặc quản lý (được sửa thực đơn, xem thống kê...). */
-    public boolean isManager() {
-        return this == OWNER || this == MANAGER;
+    /**
+     * Vai trò "nhân viên" (không phải chủ quán / quản lý). Quản lý chỉ được tạo, sửa, khóa
+     * tài khoản thuộc các vai trò này (UserService.requireCanAssign).
+     */
+    public boolean isStaff() {
+        return this != ADMIN && this != MANAGER;
     }
 }

@@ -1,8 +1,10 @@
 /**
  * TỔNG QUAN (chủ quán / quản lý) - giống màn Tổng quan của app nhân viên AICF:
  *   ô KPI lớn "Doanh thu hôm nay" (tách tiền mặt / chuyển khoản), bill đã thu, bàn đang có khách, đơn hủy;
- *   biểu đồ cột doanh thu 7 ngày; 5 món bán chạy (thanh ngang); mục "Cần chú ý".
- * Dữ liệu: GET /api/stats/dashboard?date=... + GET /api/orders/active + GET /api/ingredients/forecast (nguyên liệu sắp hết). Tự làm mới mỗi 30 giây.
+ *   biểu đồ cột doanh thu 7 ngày; 5 món bán chạy (thanh ngang); thẻ "Vận hành hôm nay" (ca & két, chấm công, đơn chờ duyệt);
+ *   mục "Cần chú ý".
+ * Dữ liệu: GET /api/stats/dashboard?date=... + GET /api/orders/active + GET /api/ingredients/forecast (nguyên liệu sắp hết)
+ *   + GET /api/stats/operations (khối AI & báo cáo - TV5 đọc số của khối Ca & két và Chấm công). Tự làm mới mỗi 30 giây.
  */
 import { h, mount } from '../core/dom.js';
 import { money, shortMoney, todayIso } from '../core/format.js';
@@ -26,8 +28,9 @@ export function render(ctx) {
 
   const load = async () => {
     try {
-      const [d, open, stock] = await Promise.all([statsRepo.dashboard(date), orderRepo.active(), ingredientRepo.forecast().catch(() => null)]);
-      draw(host, d, open, date === todayIso(), stock);
+      const [d, open, stock, ops] = await Promise.all([statsRepo.dashboard(date), orderRepo.active(),
+        ingredientRepo.forecast().catch(() => null), statsRepo.operations().catch(() => null)]);
+      draw(host, d, open, date === todayIso(), stock, ops);
     } catch (err) {
       mount(host, errorState(err, load));
     }
@@ -39,7 +42,7 @@ export function render(ctx) {
     toolbar('Chào ' + part + ', ' + (appState.get().user?.fullName || '')), h('div', { class: 'st-toolbar' }, h('span', { class: 'note' }, 'Số liệu ngày'), picker), host);
 }
 
-function draw(host, d, open, isToday, stock) {
+function draw(host, d, open, isToday, stock, ops) {
   const kpi = (iconName, label, value, note, hero = false) => h('div', { class: 'st-kpi wide' + (hero ? ' hero' : '') },
     h('span', { class: 'st-kpi-icon' }, icon(iconName, 20)), h('div', null, h('span', null, label), h('strong', null, value), h('small', null, note)));
 
@@ -66,6 +69,14 @@ function draw(host, d, open, isToday, stock) {
     const names = stock.items.filter((f) => f.status !== 'OK').slice(0, 4).map((f) => f.name).join(', ');
     alerts.push(['bad', 'bag', (stock.outCount ? stock.outCount + ' nguyên liệu đã hết, ' : '') + (stock.lowCount ? stock.lowCount + ' sắp hết' : '') + ': ' + names + '. Bấm để xem gợi ý nhập hàng.', '/inventory']);
   }
+  // Ca & két, chấm công, đơn từ (chỉ khi xem hôm nay)
+  if (isToday && ops) {
+    if (!ops.currentShift) alerts.push(['warn', 'dollar', 'Chưa mở ca: thu ngân chưa thu được tiền mặt. Bấm để mở ca.', '/shift']);
+    if (ops.cashDifference) alerts.push([ops.cashDifference < 0 ? 'bad' : 'info', 'dollar',
+      'Các ca đã đóng hôm nay ' + (ops.cashDifference < 0 ? 'THIẾU ' : 'THỪA ') + money(Math.abs(ops.cashDifference)) + ' tiền két.', '/shift']);
+    if (ops.late) alerts.push(['warn', 'clock', ops.late + ' người đi trễ hôm nay.', '/attendance']);
+    if (ops.pendingRequests) alerts.push(['info', 'calendar', ops.pendingRequests + ' đơn xin nghỉ / tạm ứng chờ duyệt.', '/hr']);
+  }
   if (d.cancelledCount > 0) alerts.push(['info', 'alert', d.cancelledCount + ' đơn bị hủy trong ngày - xem lý do ở mục Đơn hàng.']);
   if (!alerts.length) alerts.push(['ok', 'check', 'Mọi thứ đang ổn. Chưa có điều gì cần chú ý.']);
 
@@ -88,7 +99,24 @@ function draw(host, d, open, isToday, stock) {
           h('div', { class: 'st-meter' }, h('i', { style: { width: Math.max(4, Math.round(100 * p.quantity / topMax)) + '%' } }))),
         h('span', { class: 'note' }, p.quantity + ' ly · ' + shortMoney(p.revenue))))
         : h('p', { class: 'note' }, 'Chưa có bill nào thu tiền trong ngày.')),
+    isToday && ops ? opsCard(ops) : null,
     h('div', { class: 'card' }, h('strong', null, 'Cần chú ý'),
       alerts.map(([kind, ic, msg, link]) => h('div', { class: 'st-alert ' + kind + (link ? ' click' : ''), 'data-link': link || null,
         onclick: link ? () => navigate(link) : null }, icon(ic, 18), h('span', null, msg)))));
+}
+
+/** Thẻ "Vận hành hôm nay": ca đang mở (tiền két dự kiến), số ca đã đóng + lệch két, người đang làm / đi trễ, đơn chờ duyệt. */
+function opsCard(ops) {
+  const cur = ops.currentShift;
+  const cell = (label, value, note, link) => h('button', { class: 'st-op', type: 'button', onclick: () => navigate(link) },
+    h('span', null, label), h('strong', null, value), h('small', null, note));
+  return h('div', { class: 'card' },
+    h('div', { class: 'st-card-row' }, h('strong', null, 'Vận hành hôm nay'), h('span', { class: 'note' }, 'ca & két · chấm công · đơn từ')),
+    h('div', { class: 'st-ops' },
+      cell('Ca & két', cur ? 'Đang mở' : 'Chưa mở ca',
+        cur ? 'Két dự kiến ' + shortMoney(cur.expectedCash) + ' · mở bởi ' + cur.openedByName
+          : ops.closedShifts + ' ca đã đóng' + (ops.cashDifference ? ' · lệch ' + money(ops.cashDifference) : ''), '/shift'),
+      cell('Đang làm', ops.working + ' người', ops.checkedIn + '/' + ops.scheduled + ' đã vào ca theo lịch'
+        + (ops.onBreak ? ' · ' + ops.onBreak + ' đang nghỉ' : '') + (ops.late ? ' · ' + ops.late + ' trễ' : ''), '/attendance'),
+      cell('Đơn chờ duyệt', String(ops.pendingRequests), 'xin nghỉ / tạm ứng', '/hr')));
 }

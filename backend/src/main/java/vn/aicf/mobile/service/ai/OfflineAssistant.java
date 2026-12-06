@@ -12,6 +12,8 @@ import vn.aicf.mobile.service.TableService;
 import vn.aicf.mobile.web.dto.CatalogDtos.ProductResponse;
 import vn.aicf.mobile.web.dto.OptionDtos.OptionResponse;
 import vn.aicf.mobile.web.dto.OrderDtos.OrderResponse;
+import vn.aicf.mobile.web.dto.ShiftDtos.ShiftResponse;
+import vn.aicf.mobile.web.dto.StatsDtos.Operations;
 
 import java.text.Normalizer;
 import java.time.LocalDate;
@@ -66,6 +68,13 @@ public class OfflineAssistant {
         if (containsAny(q, "ban chay", "nhieu nhat", "top")) {
             return bestSellers();
         }
+        // Ca & két, chấm công, đơn từ (khối AI & báo cáo - TV5). Đặt TRƯỚC câu hỏi bill:
+        // "đơn nào đang chờ duyệt" có chữ "dang cho" giống "bill đang chờ pha".
+        if (containsAny(q, "ca ket", "tien ket", "mo ca", "dong ca", "lech", "cham cong", "di tre", "di lam", "ai dang lam",
+                "xin nghi", "don nghi", "tam ung", "cho duyet") || q.matches(".*\\bket\\b.*")) {
+            return user.isManager() ? operations()
+                    : "Số liệu két, chấm công và đơn từ của quán chỉ chủ quán và quản lý xem được. Chấm công của bạn xem ở mục Chấm công.";
+        }
         // "kho" phải là CẢ TỪ: "khong" (không) cũng chứa "kho" nên không so kiểu chứa chuỗi con
         if (containsAny(q, "nguyen lieu", "sap het", "nhap hang", "nhap them", "het sua", "het ca phe") || q.matches(".*\\bkho\\b.*")) {
             return inventory();
@@ -93,7 +102,7 @@ public class OfflineAssistant {
     /** Câu hỏi gợi ý hiện dưới khung chat (khác nhau theo vai trò). */
     public List<String> suggestions(AuthUser user) {
         if (user.isManager()) {
-            return List.of("Doanh thu hôm nay?", "Nên nhập thêm nguyên liệu gì?", "Món nào bán chạy nhất?", "Bàn nào chưa thanh toán?");
+            return List.of("Doanh thu hôm nay?", "Két ca này đang có bao nhiêu?", "Hôm nay ai đi trễ?", "Nên nhập thêm nguyên liệu gì?");
         }
         return List.of("Còn bàn trống không?", "Có bill nào đang chờ pha?", "Nguyên liệu nào sắp hết?", "Tư vấn giúp mình 1 món cho khách");
     }
@@ -189,6 +198,31 @@ public class OfflineAssistant {
         List<String> free = tables.findAll().stream().filter(t -> t.active() && !busy.contains(t.id())).map(t -> t.name()).toList();
         return free.isEmpty() ? "Hiện không còn bàn trống (" + busy.size() + " bàn đang có khách)."
                 : "Còn " + free.size() + " bàn trống: " + String.join(", ", free) + ". Đang có khách: " + busy.size() + " bàn.";
+    }
+
+    /** Vận hành hôm nay: ca & két, chấm công, đơn chờ duyệt (cùng số liệu với thẻ trên màn Tổng quan). */
+    private String operations() {
+        Operations o = stats.operations();
+        StringBuilder sb = new StringBuilder();
+        ShiftResponse s = o.currentShift();
+        if (s == null) {
+            sb.append("💵 Chưa mở ca: chưa thu được tiền mặt.");
+        } else {
+            sb.append("💵 Ca của ").append(s.openedByName()).append(" mở lúc ").append(s.openedAt().toLocalTime().withNano(0))
+                    .append(": đầu ca ").append(money(s.openingCash())).append(" + bán tiền mặt ").append(money(s.cashSales()))
+                    .append(" + thu ").append(money(s.cashIn())).append(" - chi ").append(money(s.cashOut()))
+                    .append(" → két phải có ").append(money(s.expectedCash())).append(".");
+        }
+        if (o.closedShifts() > 0) {
+            sb.append("\nHôm nay đã đóng ").append(o.closedShifts()).append(" ca, lệch két ")
+                    .append(o.cashDifference() == 0 ? "0 đ (khớp)" : (o.cashDifference() < 0 ? "THIẾU " : "THỪA ") + money(Math.abs(o.cashDifference())))
+                    .append(".");
+        }
+        sb.append("\n🕒 Chấm công: ").append(o.checkedIn()).append(" người đã vào ca (đang làm ").append(o.working())
+                .append(", đang nghỉ ").append(o.onBreak()).append("), đi trễ ").append(o.late())
+                .append("; có lịch hôm nay: ").append(o.scheduled()).append(" người.");
+        sb.append("\n📝 Đơn xin nghỉ / tạm ứng chờ duyệt: ").append(o.pendingRequests()).append(".");
+        return sb.toString();
     }
 
     private String revenue(LocalDate day) {

@@ -79,8 +79,20 @@ export const NEXT_STEP = {
 };
 
 export const PAYMENT_LABEL = { CASH: 'Tiền mặt', BANK_TRANSFER: 'Chuyển khoản', E_WALLET: 'Ví điện tử' };
-export const ROLE_LABEL = { OWNER: 'Chủ quán', MANAGER: 'Quản lý', STAFF: 'Nhân viên bán hàng' };
-export const isManager = (user) => !!user && (user.role === 'OWNER' || user.role === 'MANAGER');
+/** 6 vai trò (giống AICF), thứ tự = thứ tự hiện trong danh sách / ô chọn.                    [Khối 2 - TV1] */
+export const ROLE_LABEL = {
+  ADMIN: 'Chủ quán', MANAGER: 'Quản lý', CASHIER: 'Thu ngân',
+  BARISTA: 'Pha chế', WAITER: 'Phục vụ', DELIVERY: 'Giao hàng',
+};
+/** Vai trò "nhân viên": quản lý chỉ tạo / sửa được tài khoản thuộc các vai trò này. */
+export const STAFF_ROLES = ['CASHIER', 'BARISTA', 'WAITER', 'DELIVERY'];
+
+/**
+ * Người dùng có quyền này không (danh sách user.permissions do máy chủ trả theo bảng Phân quyền).
+ * Truyền nhiều quyền = có 1 trong số đó là đủ, vd can(user, 'SHIFT_OPEN', 'SHIFT_MANAGE').
+ * Chỉ để ẨN / HIỆN nút trên app; máy chủ luôn kiểm tra lại (403 nếu thiếu quyền).
+ */
+export const can = (user, ...perms) => !!user && (user.role === 'ADMIN' || perms.some((p) => user.permissions?.includes(p)));
 
 /** "Nguyễn Thị Lan" -> "TL" (chữ trên vòng tròn ảnh đại diện) */
 export const initials = (name) => String(name || '?').trim().split(/\s+/).slice(-2).map((w) => w[0]).join('').toUpperCase();

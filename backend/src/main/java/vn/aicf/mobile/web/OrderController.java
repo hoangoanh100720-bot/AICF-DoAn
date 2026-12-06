@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -31,7 +32,8 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * API ĐƠN HÀNG - bán hàng tại quán (mọi vai trò đã đăng nhập; luật riêng như "ai được hủy" nằm trong OrderService).
+ * API ĐƠN HÀNG - bán hàng tại quán. Xem đơn: mọi người đã đăng nhập; gọi món / thêm / bớt: quyền ORDER;
+ * thu tiền: quyền PAYMENT; Bắt đầu pha / Xong: quyền KITCHEN, hủy bill đã pha: ORDER_CANCEL (kiểm tra trong OrderService).
  * <pre>
  *   POST   /api/orders                      mở bill mới cho bàn / đơn mang đi          201
  *   GET    /api/orders/active               các bill đang mở (sơ đồ bàn, pha chế)
@@ -50,6 +52,9 @@ import java.util.List;
 @RequestMapping("/api/orders")
 public class OrderController {
 
+    /** Gọi món / gọi thêm / bớt món cần quyền ORDER (tick ở màn Phân quyền). */
+    private static final String ORDER = "hasAuthority('PERM_ORDER')";
+
     private final OrderService orders;
     private final VietQrService vietQr;
 
@@ -59,6 +64,7 @@ public class OrderController {
     }
 
     @PostMapping
+    @PreAuthorize(ORDER)
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Mở bill mới (giá do máy chủ tính)",
             description = "DINE_IN cần tableId; bàn đang có bill mở thì trả 409. Bill mới ở trạng thái NEW (chờ pha). "
@@ -87,6 +93,7 @@ public class OrderController {
     }
 
     @PostMapping("/{id}/items")
+    @PreAuthorize(ORDER)
     @Operation(summary = "Gọi thêm món vào bill đang mở",
             description = "Bill đã pha xong (READY / SERVED) sẽ quay về NEW để quầy pha chế thấy món mới; các món cũ giữ "
                     + "trạng thái riêng (items[].stage). Gửi lại cùng requestId thì không thêm lần 2.")
@@ -96,6 +103,7 @@ public class OrderController {
     }
 
     @DeleteMapping("/{id}/items/{itemId}")
+    @PreAuthorize(ORDER)
     @Operation(summary = "Bớt 1 món gọi nhầm (chỉ món chưa pha, bill còn NEW và chưa thu tiền)")
     public OrderResponse removeItem(@PathVariable Long id, @PathVariable Long itemId) {
         return orders.removeItem(id, itemId);
@@ -104,7 +112,7 @@ public class OrderController {
     @PatchMapping("/{id}/status")
     @Operation(summary = "Đổi trạng thái: NEW → PREPARING → READY → SERVED, hoặc CANCELLED",
             description = "Hủy (CANCELLED) bắt buộc cancelReason. Nhân viên chỉ hủy được bill chưa có món nào pha; "
-                    + "quản lý / chủ quán hủy được mọi bill chưa thu tiền. "
+                    + "người có quyền ORDER_CANCEL hủy được mọi bill chưa thu tiền. PREPARING / READY cần quyền KITCHEN. "
                     + "Không chuyển tay sang COMPLETED: bill tự hoàn tất khi đã phục vụ và đã thu tiền.")
     public OrderResponse updateStatus(@AuthenticationPrincipal AuthUser me, @PathVariable Long id,
                                       @Valid @RequestBody UpdateStatusRequest request) {
@@ -119,9 +127,11 @@ public class OrderController {
     }
 
     @PostMapping("/{id}/pay")
-    @Operation(summary = "Thu tiền bill (tiền mặt / chuyển khoản / ví điện tử)",
+    @PreAuthorize("hasAuthority('PERM_PAYMENT')")
+    @Operation(summary = "Thu tiền bill (tiền mặt / chuyển khoản / ví điện tử) (quyền PAYMENT)",
             description = "Tiền mặt: gửi amountReceived để máy chủ tính changeAmount (tiền thối). Gửi expectedTotal = tổng đang "
-                    + "hiện trên app: bill vừa bị thêm / bớt món thì trả 409. Thu tiền rồi thì không hủy được.")
+                    + "hiện trên app: bill vừa bị thêm / bớt món thì trả 409. Thu tiền rồi thì không hủy được. "
+                    + "Tiền mặt cần đang có ca mở (POST /api/shifts/open), chưa mở ca -> 409.")
     public OrderResponse pay(@PathVariable Long id, @Valid @RequestBody PayRequest request) {
         return orders.pay(id, request);
     }

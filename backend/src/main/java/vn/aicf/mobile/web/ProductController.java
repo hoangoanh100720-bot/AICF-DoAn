@@ -22,7 +22,7 @@ import java.util.Map;
  * API MÓN: kế thừa 5 API CRUD từ {@link CrudController}.
  * Lọc danh sách bằng tham số: GET /api/products?categoryId=1&q=sữa&available=true
  */
-@Tag(name = "04. Món", description = "Món trên thực đơn. Xem: mọi người đã đăng nhập; thêm / sửa / xóa: OWNER, MANAGER")
+@Tag(name = "04. Món", description = "Món trên thực đơn. Xem: mọi người đã đăng nhập; thêm / sửa / xóa: MENU_MANAGE")
 @RestController
 @RequestMapping("/api/products")
 public class ProductController extends CrudController<ProductRequest, ProductResponse> {

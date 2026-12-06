@@ -60,7 +60,7 @@ public class AuthController {
     @SecurityRequirements
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Đăng ký: gửi Firebase ID token (sau khi tạo tài khoản email + mật khẩu trên Firebase) + họ tên",
-            description = "Tạo tài khoản Nhân viên (STAFF) và trả JWT. Email đã có tài khoản thì chỉ liên kết với Firebase.")
+            description = "Tạo tài khoản Thu ngân (CASHIER) và trả JWT. Email đã có tài khoản thì chỉ liên kết với Firebase.")
     public AuthResponse register(@Valid @RequestBody RegisterRequest request) {
         return auth.register(request);
     }

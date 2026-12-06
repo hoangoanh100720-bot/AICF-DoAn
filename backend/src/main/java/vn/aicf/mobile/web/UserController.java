@@ -31,11 +31,11 @@ import java.util.List;
  *   GET  /api/users/me            hồ sơ của tôi                         (đã đăng nhập)
  *   PUT  /api/users/me            sửa hồ sơ                             (đã đăng nhập)
  *   PUT  /api/users/me/password   đổi mật khẩu                          (đã đăng nhập)
- *   GET  /api/users               danh sách tài khoản của quán          (OWNER, MANAGER)
- *   POST /api/users               tạo tài khoản cho nhân viên           (OWNER, MANAGER) 201
- *   PUT  /api/users/{id}          đổi vai trò / khóa / cấp lại mật khẩu (OWNER, MANAGER)
+ *   GET  /api/users               danh sách tài khoản của quán          (quyền USER_MANAGE)
+ *   POST /api/users               tạo tài khoản cho nhân viên           (quyền USER_MANAGE) 201
+ *   PUT  /api/users/{id}          đổi vai trò / khóa / cấp lại mật khẩu (quyền USER_MANAGE)
  * </pre>
- * Quản lý chỉ thao tác được trên tài khoản nhân viên bán hàng (kiểm tra trong UserService).
+ * Ngoài chủ quán, người có quyền chỉ thao tác được trên tài khoản nhân viên (kiểm tra trong UserService).
  * {@code @AuthenticationPrincipal AuthUser me}: Spring đưa vào người dùng đang đăng nhập (do JwtAuthFilter xác định).
  */
 @Tag(name = "02. Người dùng", description = "Hồ sơ cá nhân và tài khoản của người trong quán")
@@ -43,7 +43,7 @@ import java.util.List;
 @RequestMapping("/api/users")
 public class UserController {
 
-    private static final String MANAGERS = "hasAnyRole('OWNER','MANAGER')";
+    private static final String MANAGERS = "hasAuthority('PERM_USER_MANAGE')";
 
     private final UserService users;
 
@@ -72,7 +72,7 @@ public class UserController {
 
     @GetMapping
     @PreAuthorize(MANAGERS)
-    @Operation(summary = "Danh sách tài khoản của quán (OWNER, MANAGER)")
+    @Operation(summary = "Danh sách tài khoản của quán (USER_MANAGE)")
     public List<UserResponse> list() {
         return users.list();
     }
@@ -80,15 +80,15 @@ public class UserController {
     @PostMapping
     @PreAuthorize(MANAGERS)
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Tạo tài khoản cho người trong quán (OWNER, MANAGER)",
-            description = "Quản lý chỉ tạo được vai trò STAFF; chủ quán tạo được mọi vai trò.")
+    @Operation(summary = "Tạo tài khoản cho người trong quán (USER_MANAGE)",
+            description = "Quản lý chỉ tạo được vai trò nhân viên (CASHIER, BARISTA, WAITER, DELIVERY); chủ quán tạo được mọi vai trò.")
     public UserResponse create(@AuthenticationPrincipal AuthUser me, @Valid @RequestBody CreateUserRequest request) {
         return users.create(me, request);
     }
 
     @PutMapping("/{id}")
     @PreAuthorize(MANAGERS)
-    @Operation(summary = "Đổi vai trò / khóa - mở khóa / cấp lại mật khẩu (OWNER, MANAGER)")
+    @Operation(summary = "Đổi vai trò / khóa - mở khóa / cấp lại mật khẩu (USER_MANAGE)")
     public UserResponse adminUpdate(@AuthenticationPrincipal AuthUser me, @PathVariable Long id,
                                     @Valid @RequestBody AdminUpdateRequest request) {
         return users.adminUpdate(me, id, request);

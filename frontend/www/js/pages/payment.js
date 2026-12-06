@@ -174,6 +174,11 @@ export function openPayment(order, onChanged) {
       if (onChanged) onChanged(paid);
     } catch (e) {
       toast(e.message, 'error');
+      if (e.status === 409 && /^Chưa mở ca/.test(e.message || '')) {
+        // Khối Ca & két: thu tiền mặt khi chưa mở ca -> giữ hộp để chọn chuyển khoản, hoặc mở ca ở mục "Ca & két" rồi thu lại
+        payBtn.disabled = false;
+        return;
+      }
       if (e.status === 409) {   // bill vừa thêm / bớt món, hoặc người khác đã thu: đóng hộp, bill tải lại
         sh.close();
         if (onChanged) onChanged(null);

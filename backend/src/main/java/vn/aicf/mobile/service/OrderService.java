@@ -11,6 +11,7 @@ import vn.aicf.mobile.domain.OrderItem;
 import vn.aicf.mobile.domain.OrderStatus;
 import vn.aicf.mobile.domain.OrderType;
 import vn.aicf.mobile.domain.PaymentMethod;
+import vn.aicf.mobile.domain.Perm;
 import vn.aicf.mobile.domain.Product;
 import vn.aicf.mobile.repository.DiningTableRepository;
 import vn.aicf.mobile.repository.OrderRepository;
@@ -50,7 +51,8 @@ import java.util.UUID;
  *   <li>Mỗi MÓN có trạng thái riêng ({@link ItemStage}): khách gọi thêm thì cả bill về "Chờ pha" nhưng các ly đã
  *       mang ra vẫn là "Đã mang ra" - quầy chỉ thấy món mới, không ai bớt được món đã pha.</li>
  *   <li>Hủy đơn bắt buộc có lý do. Nhân viên chỉ hủy được bill chưa có món nào pha;
- *       quản lý / chủ quán hủy được mọi bill chưa thu tiền.</li>
+ *       người có quyền ORDER_CANCEL (mặc định quản lý, chủ quán) hủy được mọi bill chưa thu tiền.</li>
+ *   <li>Bắt đầu pha / Xong cần quyền KITCHEN (thu ngân, pha chế...); phục vụ chỉ bấm Đã mang ra.</li>
  *   <li>Mở bill / gọi thêm gửi kèm mã chống gửi trùng (requestId): mạng chậm, bấm gửi lại cùng mã thì không thêm lần 2.</li>
  *   <li>Thu tiền kèm tổng tiền app đang hiện (expectedTotal): bill vừa đổi thì từ chối, không thu thiếu.</li>
  *   <li>Mỗi thay đổi quan trọng gửi thông báo (trong app + FCM) qua {@link NotificationService}.</li>
@@ -72,10 +74,11 @@ public class OrderService {
     private final NotificationService notifications;
     private final InventoryService inventory;
     private final ProductOptionService options;
+    private final ShiftService shifts;
 
     public OrderService(OrderRepository orders, ProductRepository products, DiningTableRepository tables,
                         UserRepository users, NotificationService notifications, InventoryService inventory,
-                        ProductOptionService options) {
+                        ProductOptionService options, ShiftService shifts) {
         this.orders = orders;
         this.products = products;
         this.tables = tables;
@@ -83,6 +86,7 @@ public class OrderService {
         this.notifications = notifications;
         this.inventory = inventory;
         this.options = options;
+        this.shifts = shifts;
     }
 
     /**
@@ -227,11 +231,15 @@ public class OrderService {
         if (!current.canMoveTo(target)) {
             throw ApiException.conflict("Không thể chuyển đơn từ \"" + current.label() + "\" sang \"" + target.label() + "\"");
         }
+        // Quầy pha chế: chỉ người có quyền KITCHEN bấm Bắt đầu / Xong (Xong là lúc trừ kho, không để ai cũng bấm)
+        if ((target == OrderStatus.PREPARING || target == OrderStatus.READY) && !me.can(Perm.KITCHEN)) {
+            throw ApiException.forbidden("Chỉ người có quyền Pha chế mới bấm Bắt đầu / Xong");
+        }
         if (target == OrderStatus.CANCELLED) {
             if (o.isPaid()) {
                 throw ApiException.conflict("Đơn đã thu tiền, không hủy được");
             }
-            if (!me.isManager() && (current != OrderStatus.NEW || o.hasMadeItems())) {
+            if (!me.can(Perm.ORDER_CANCEL) && (current != OrderStatus.NEW || o.hasMadeItems())) {
                 throw ApiException.forbidden(current == OrderStatus.NEW
                         ? "Bill có món đã pha / đã mang ra, chỉ quản lý hoặc chủ quán được hủy. Món gọi thêm chưa pha thì bớt từng món."
                         : "Đồ đã pha, chỉ quản lý hoặc chủ quán được hủy đơn này");
@@ -269,6 +277,7 @@ public class OrderService {
      * Bill đã phục vụ thì hoàn tất luôn; chưa phục vụ (vd. đơn mang đi trả trước) thì vẫn mở tới khi giao đồ.
      * expectedTotal (tổng app đang hiện, cũng là số tiền trong mã VietQR) khác tổng hiện tại -> 409:
      * trong lúc mở màn Thu tiền có người thêm / bớt món, thu theo số cũ là thu thiếu / thừa.
+     * Tiền mặt cần đang có ca mở ({@link ShiftService#requireOpenForCash()}), chưa mở ca -> 409.
      */
     @Transactional
     public OrderResponse pay(Long id, PayRequest r) {
@@ -284,6 +293,9 @@ public class OrderService {
         Long received = r.amountReceived();
         if (received != null && r.paymentMethod() == PaymentMethod.CASH && received < o.getTotalAmount()) {
             throw ApiException.badRequest("Tiền khách đưa chưa đủ (thiếu " + money(o.getTotalAmount() - received) + ")");
+        }
+        if (r.paymentMethod() == PaymentMethod.CASH) {
+            shifts.requireOpenForCash();   // nối khối Ca & két: tiền mặt phải vào két của 1 ca đang mở
         }
         o.setPaymentMethod(r.paymentMethod());
         o.setAmountReceived(r.paymentMethod() == PaymentMethod.CASH ? received : null);

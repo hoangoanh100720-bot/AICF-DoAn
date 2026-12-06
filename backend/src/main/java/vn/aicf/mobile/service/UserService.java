@@ -21,10 +21,11 @@ import java.util.Locale;
 /**
  * Hồ sơ cá nhân (mọi người dùng) và quản lý tài khoản của quán.
  *
- * <p>Luật phân quyền quản lý tài khoản:
+ * <p>Luật phân quyền quản lý tài khoản (ai vào được API do quyền USER_MANAGE quyết định, xem SecurityConfig):
  * <ul>
- *   <li>Chủ quán (OWNER): tạo / sửa / khóa mọi tài khoản, gán mọi vai trò.</li>
- *   <li>Quản lý (MANAGER): chỉ tạo / sửa / khóa tài khoản NHÂN VIÊN BÁN HÀNG (STAFF).</li>
+ *   <li>Chủ quán (ADMIN): tạo / sửa / khóa mọi tài khoản, gán mọi vai trò.</li>
+ *   <li>Người khác có quyền USER_MANAGE (mặc định quản lý): chỉ tạo / sửa / khóa tài khoản NHÂN VIÊN
+ *       (thu ngân, pha chế, phục vụ, giao hàng) - không tự "phong" ai lên quản lý / chủ quán.</li>
  *   <li>Không ai tự hạ quyền hoặc tự khóa chính mình (tránh quán mất người quản trị).</li>
  * </ul>
  * Mật khẩu băm BCrypt; với 1 kết nối SQLite, băm ngay trong giao dịch chỉ khi tạo / đổi (thao tác hiếm).
@@ -34,15 +35,22 @@ public class UserService {
 
     private final UserRepository users;
     private final PasswordEncoder encoder;
+    private final PermissionService permissions;
 
-    public UserService(UserRepository users, PasswordEncoder encoder) {
+    public UserService(UserRepository users, PasswordEncoder encoder, PermissionService permissions) {
         this.users = users;
         this.encoder = encoder;
+        this.permissions = permissions;
+    }
+
+    /** Đổi Entity sang DTO, kèm danh sách quyền theo vai trò. */
+    private UserResponse view(User u) {
+        return UserResponse.of(u, permissions.of(u.getRole()));
     }
 
     @Transactional(readOnly = true)
     public UserResponse me(AuthUser me) {
-        return UserResponse.of(get(me.id()));
+        return view(get(me.id()));
     }
 
     @Transactional
@@ -55,7 +63,7 @@ public class UserService {
         u.setFullName(r.fullName().trim());
         u.setEmail(email);
         u.setPhone(AuthService.blankToNull(r.phone()));
-        return UserResponse.of(u);   // trong giao dịch: JPA tự UPDATE khi kết thúc (dirty checking), không cần save()
+        return view(u);   // trong giao dịch: JPA tự UPDATE khi kết thúc (dirty checking), không cần save()
     }
 
     /** Đổi mật khẩu. Tài khoản Google chưa có mật khẩu thì được đặt mật khẩu mới không cần mật khẩu cũ. */
@@ -71,12 +79,12 @@ public class UserService {
 
     // ---------------- Chủ quán / quản lý ----------------
 
-    /** Danh sách tài khoản: chủ quán trước, rồi quản lý, nhân viên (thứ tự khai báo trong enum Role). */
+    /** Danh sách tài khoản: chủ quán trước, rồi quản lý, thu ngân, pha chế... (thứ tự khai báo trong enum Role). */
     @Transactional(readOnly = true)
     public List<UserResponse> list() {
         return users.findAll(Sort.by("username")).stream()
                 .sorted((a, b) -> a.getRole().compareTo(b.getRole()))
-                .map(UserResponse::of).toList();
+                .map(this::view).toList();
     }
 
     @Transactional
@@ -97,7 +105,7 @@ public class UserService {
         u.setEmail(email);
         u.setPhone(AuthService.blankToNull(r.phone()));
         u.setRole(r.role());
-        return UserResponse.of(users.save(u));
+        return view(users.save(u));
     }
 
     @Transactional
@@ -120,13 +128,13 @@ public class UserService {
             }
             u.setPasswordHash(encoder.encode(r.newPassword()));
         }
-        return UserResponse.of(u);
+        return view(u);
     }
 
-    /** Quản lý chỉ làm việc với tài khoản nhân viên bán hàng; chủ quán thì không giới hạn. */
+    /** Quản lý chỉ làm việc với tài khoản nhân viên (Role.isStaff); chủ quán thì không giới hạn. */
     private static void requireCanAssign(AuthUser me, Role role) {
-        if (!me.isOwner() && role != Role.STAFF) {
-            throw ApiException.forbidden("Quản lý chỉ được quản lý tài khoản nhân viên bán hàng");
+        if (!me.isAdmin() && !role.isStaff()) {
+            throw ApiException.forbidden("Chỉ chủ quán được quản lý tài khoản " + role.label().toLowerCase(Locale.ROOT));
         }
     }
 

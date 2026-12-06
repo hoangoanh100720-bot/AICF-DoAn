@@ -24,11 +24,11 @@ import java.util.Map;
  * <pre>
  *   POST /api/payments/sepay/webhook          SePay gọi tới khi có giao dịch (header Authorization: Apikey ...)  công khai
  *   POST /api/payments/sepay/check/{orderId}  app hỏi: bill đã nhận tiền chưa (đang hiện mã QR)                   đã đăng nhập
- *   GET  /api/settings/sepay                  đã nối SePay chưa (không trả khóa)                                    OWNER
- *   PUT  /api/settings/sepay                  lưu API Token / khóa webhook                                          OWNER
+ *   GET  /api/settings/sepay                  đã nối SePay chưa (không trả khóa)                                    SETTINGS
+ *   PUT  /api/settings/sepay                  lưu API Token / khóa webhook                                          SETTINGS
  * </pre>
  */
-@Tag(name = "13. Thanh toán SePay", description = "Tự xác nhận đã thu khi tiền chuyển khoản (mã VietQR) về tài khoản quán")
+@Tag(name = "13. Thanh toán chuyển khoản", description = "Tài khoản nhận tiền VietQR; SePay tự xác nhận khi tiền về")
 @RestController
 public class SePayController {
 
@@ -58,13 +58,13 @@ public class SePayController {
     }
 
     @GetMapping("/api/settings/sepay")
-    @Operation(summary = "Đã nối SePay chưa - chỉ cho biết có khóa hay không (OWNER)")
+    @Operation(summary = "Đã nối SePay chưa - chỉ cho biết có khóa hay không (SETTINGS)")
     public SePaySettings settings() {
         return sePay.status();
     }
 
     @PutMapping("/api/settings/sepay")
-    @Operation(summary = "Lưu API Token / khóa webhook SePay; ô trống = giữ nguyên, clear = true để tắt (OWNER)",
+    @Operation(summary = "Lưu API Token / khóa webhook SePay; ô trống = giữ nguyên, clear = true để tắt (SETTINGS)",
             description = "API Token mới được thử gọi SePay trước khi lưu: sai token trả 400.")
     public SePaySettings updateSettings(@Valid @RequestBody SePaySettingsRequest r) {
         return sePay.update(r.apiToken(), r.webhookKey(), Boolean.TRUE.equals(r.clear()));

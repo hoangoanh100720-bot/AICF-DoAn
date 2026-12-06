@@ -115,7 +115,7 @@ Tài khoản ban đầu (tạo tự động lần đầu chạy; gõ tên đăng
 
 Đăng nhập bằng `nhanvien / nhanvien123` (hoặc `chu / chu123`, `quanly / quanly123`).
 
-**Cây thư mục khi thầy kiểm tra code** (chọn chế độ xem **Project** ở góc trên cây thư mục, thay vì *Android*, để thấy đủ):
+**Cây thư mục khi thầy kiểm tra code** (cả 3 module đều bấm mở được ở chế độ xem mặc định *Android*; code của `web` nằm trong mục `resources`. Muốn thấy đúng cây thư mục thật trên đĩa thì chọn chế độ xem **Project**):
 
 | Module | Thư mục thật | Có gì |
 |---|---|---|

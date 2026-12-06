@@ -1,6 +1,10 @@
 package vn.aicf.mobile.service.ai;
 
+import vn.aicf.mobile.domain.StaffRequest;
+import vn.aicf.mobile.service.AttendanceService;
+import vn.aicf.mobile.service.HrService;
 import vn.aicf.mobile.service.InventoryService;
+import vn.aicf.mobile.service.ShiftService;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.stereotype.Component;
 import vn.aicf.mobile.common.ApiException;
@@ -14,6 +18,7 @@ import vn.aicf.mobile.service.TableService;
 import vn.aicf.mobile.web.dto.CatalogDtos.ProductResponse;
 import vn.aicf.mobile.web.dto.OptionDtos.OptionResponse;
 import vn.aicf.mobile.web.dto.OrderDtos.OrderResponse;
+import vn.aicf.mobile.web.dto.ShiftDtos.ShiftResponse;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
@@ -33,7 +38,12 @@ import java.util.Map;
  *   get_table_status     mọi người            bàn nào trống, bàn nào đang có khách
  *   get_sales_summary    chủ quán, quản lý    doanh thu, số đơn, món bán chạy trong khoảng ngày
  *   get_inventory        mọi người            tồn kho nguyên liệu, còn đủ mấy ngày, nên nhập bao nhiêu
+ *   get_shift_status     chủ quán, quản lý    ca đang mở: tiền đầu ca, bán tiền mặt, thu / chi, két phải có; ca đã đóng + lệch két
+ *   get_attendance_today chủ quán, quản lý    hôm nay ai đã vào ca, đang làm / đang nghỉ / đã về, đi trễ bao nhiêu phút
+ *   get_pending_requests chủ quán, quản lý    đơn xin nghỉ / tạm ứng đang chờ duyệt
  * </pre>
+ * "Chủ quán, quản lý" = người có quyền STATS_VIEW (AuthUser.isManager(), tick ở màn Phân quyền).
+ * 3 công cụ cuối thuộc khối AI & báo cáo (TV5): chỉ ĐỌC qua service của khối Ca & két (TV2) và Chấm công, Nhân sự (TV4).
  * Thêm công cụ mới = thêm 1 phần tử vào danh sách trong constructor. Các nhà cung cấp AI (Gemini, Claude)
  * và chế độ cơ bản đều dùng chung danh sách này.
  */
@@ -43,7 +53,8 @@ public class AiToolRegistry {
     private final Map<String, AiTool> tools = new LinkedHashMap<>();
 
     public AiToolRegistry(ProductService products, OrderService orders, StatsService stats, SettingsService settings,
-                          TableService tables, InventoryService inventory, ProductOptionService options) {
+                          TableService tables, InventoryService inventory, ProductOptionService options,
+                          ShiftService shifts, AttendanceService attendance, HrService hr) {
         register(new AiTool("get_menu",
                 "Lấy thực đơn của quán (tên món, danh mục, giá bằng đồng, mô tả, còn bán hay tạm hết). "
                         + "Dùng khi cần biết có món gì, giá bao nhiêu, món nào tạm hết, để tư vấn món cho khách.",
@@ -127,13 +138,62 @@ public class AiToolRegistry {
                         return m;
                     }).toList();
                 }));
+
+        // ---------------- Khối AI & báo cáo: đọc số liệu vận hành (TV5) ----------------
+
+        register(new AiTool("get_shift_status",
+                "Lấy tình hình két tiền: ca đang mở (ai mở, giờ mở, tiền đầu ca, bán tiền mặt, thu thêm, chi ra, két phải có, "
+                        + "các lần thu chi kèm lý do) và các ca đã đóng hôm nay kèm chênh lệch két (âm = thiếu). Số tiền tính bằng đồng. "
+                        + "Dùng khi hỏi két còn bao nhiêu, ca nào lệch tiền, hôm nay chi những gì.",
+                "{}", true,
+                (args, user) -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("currentShift", shifts.currentShift().map(AiToolRegistry::shiftBrief).orElse(null));
+                    m.put("closedToday", shifts.closedBetween(LocalDate.now()).stream().map(AiToolRegistry::shiftBrief).toList());
+                    return m;
+                }));
+
+        register(new AiTool("get_attendance_today",
+                "Lấy chấm công hôm nay: số người có lịch ca, đã vào ca, đang làm, đang nghỉ giữa ca, đi trễ; "
+                        + "danh sách từng người với giờ vào, giờ ra, số phút trễ. Dùng khi hỏi hôm nay ai đi làm, ai đi trễ, ai còn trong ca.",
+                "{}", true,
+                (args, user) -> attendance.todayBoard()));
+
+        register(new AiTool("get_pending_requests",
+                "Lấy các đơn xin nghỉ (từ ngày - tới ngày) và tạm ứng lương (số tiền) đang chờ duyệt, kèm người gửi và lý do.",
+                "{}", true,
+                (args, user) -> hr.inbox(StaffRequest.Status.PENDING).stream().map(r -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("from", r.fullName());
+                    m.put("type", r.typeLabel());
+                    m.put("dates", r.fromDate() == null ? null : r.fromDate() + " - " + r.toDate());
+                    m.put("amount", r.amount());
+                    m.put("reason", r.reason());
+                    return m;
+                }).toList()));
+    }
+
+    private static Map<String, Object> shiftBrief(ShiftResponse s) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("openedBy", s.openedByName());
+        m.put("openedAt", s.openedAt().toString());
+        m.put("openingCash", s.openingCash());
+        m.put("cashSales", s.cashSales());
+        m.put("cashIn", s.cashIn());
+        m.put("cashOut", s.cashOut());
+        m.put("expectedCash", s.expectedCash());
+        m.put("closedAt", s.closedAt() == null ? null : s.closedAt().toString());
+        m.put("countedCash", s.countedCash());
+        m.put("difference", s.difference());
+        m.put("entries", s.entries().stream().map(e -> e.typeLabel() + " " + e.amount() + " đ: " + e.reason()).toList());
+        return m;
     }
 
     private void register(AiTool tool) {
         tools.put(tool.name(), tool);
     }
 
-    /** Các công cụ người dùng này được phép dùng (nhân viên bán hàng không thấy công cụ doanh thu). */
+    /** Các công cụ người dùng này được phép dùng (không có quyền STATS_VIEW thì không thấy công cụ số liệu kinh doanh). */
     public List<AiTool> availableFor(AuthUser user) {
         return tools.values().stream().filter(t -> !t.managerOnly() || user.isManager()).toList();
     }

@@ -17,7 +17,7 @@ import vn.aicf.mobile.web.dto.InventoryDtos.RecipeResponse;
  * API CÔNG THỨC MÓN (cùng nhóm "11. Nguyên liệu" trên Swagger):
  * <pre>
  *   GET /api/products/{id}/recipe   1 phần món dùng bao nhiêu nguyên liệu            đã đăng nhập
- *   PUT /api/products/{id}/recipe   thay toàn bộ công thức (rỗng = bỏ công thức)      OWNER, MANAGER
+ *   PUT /api/products/{id}/recipe   thay toàn bộ công thức (rỗng = bỏ công thức)      INVENTORY_MANAGE
  * </pre>
  * Quầy pha chế bấm "Xong" -> kho tự trừ theo công thức này (InventoryService.deductForReadyOrder).
  */
@@ -39,7 +39,7 @@ public class RecipeController {
     }
 
     @PutMapping
-    @Operation(summary = "Sửa công thức món (thay toàn bộ; gửi danh sách rỗng = bỏ công thức) (OWNER, MANAGER)")
+    @Operation(summary = "Sửa công thức món (thay toàn bộ; gửi danh sách rỗng = bỏ công thức) (INVENTORY_MANAGE)")
     public RecipeResponse set(@PathVariable Long id, @Valid @RequestBody RecipeRequest r) {
         return inventory.setRecipe(id, r.lines());
     }

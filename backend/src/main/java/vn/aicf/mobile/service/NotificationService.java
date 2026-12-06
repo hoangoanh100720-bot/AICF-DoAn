@@ -7,6 +7,7 @@ import vn.aicf.mobile.common.ApiException;
 import vn.aicf.mobile.config.AuthUser;
 import vn.aicf.mobile.domain.DeviceToken;
 import vn.aicf.mobile.domain.Notification;
+import vn.aicf.mobile.domain.Perm;
 import vn.aicf.mobile.domain.Role;
 import vn.aicf.mobile.domain.User;
 import vn.aicf.mobile.repository.DeviceTokenRepository;
@@ -27,7 +28,8 @@ import java.util.Set;
  *   <li>Lưu vào bảng NOTIFICATIONS (hộp thư trong app) - luôn chạy.</li>
  *   <li>Đẩy qua Firebase Cloud Messaging tới các thiết bị đã đăng ký - chỉ khi đã cấu hình Firebase.</li>
  * </ol>
- * Các service khác (vd. OrderService) chỉ cần gọi {@link #notifyUsers}, {@link #notifyTeam} hoặc {@link #notifyManagers}.
+ * Các service khác (vd. OrderService) chỉ cần gọi {@link #notifyUsers}, {@link #notifyTeam}, {@link #notifyManagers}
+ * hoặc {@link #notifyPerm} (gửi cho mọi người có 1 quyền, vd ca két lệch -> ai có SHIFT_MANAGE).
  */
 @Service
 public class NotificationService {
@@ -36,13 +38,15 @@ public class NotificationService {
     private final DeviceTokenRepository devices;
     private final UserRepository users;
     private final PushSender push;
+    private final PermissionService permissions;
 
     public NotificationService(NotificationRepository notifications, DeviceTokenRepository devices,
-                               UserRepository users, PushSender push) {
+                               UserRepository users, PushSender push, PermissionService permissions) {
         this.notifications = notifications;
         this.devices = devices;
         this.users = users;
         this.push = push;
+        this.permissions = permissions;
     }
 
     // ===================== Gửi thông báo =====================
@@ -69,16 +73,22 @@ public class NotificationService {
         push.send(devices.findTokensOfUsers(userIds), title, body, data);
     }
 
-    /** Gửi cho cả quán trừ người vừa thao tác (vd. "Đơn mới · Bàn 02" để quầy pha chế biết). */
+    /** Gửi cho người làm việc với đơn hàng (có quyền ORDER) trừ người vừa thao tác (vd. "Đơn mới · Bàn 02"). */
     @Transactional
     public void notifyTeam(Long exceptUserId, String title, String body, Long orderId) {
-        notifyRoles(Set.of(Role.OWNER, Role.MANAGER, Role.STAFF), exceptUserId, title, body, orderId);
+        notifyPerm(Perm.ORDER, exceptUserId, title, body, orderId);
     }
 
-    /** Gửi cho chủ quán + quản lý trừ người vừa thao tác (vd. "Đơn ... đã hủy"). */
+    /** Gửi cho người xem được số liệu kinh doanh (quyền STATS_VIEW: chủ quán + quản lý) trừ người vừa thao tác. */
     @Transactional
     public void notifyManagers(Long exceptUserId, String title, String body, Long orderId) {
-        notifyRoles(Set.of(Role.OWNER, Role.MANAGER), exceptUserId, title, body, orderId);
+        notifyPerm(Perm.STATS_VIEW, exceptUserId, title, body, orderId);
+    }
+
+    /** Gửi cho mọi người có quyền perm (theo bảng Phân quyền, luôn gồm chủ quán) trừ người vừa thao tác. */
+    @Transactional
+    public void notifyPerm(Perm perm, Long exceptUserId, String title, String body, Long orderId) {
+        notifyRoles(permissions.rolesWith(perm), exceptUserId, title, body, orderId);
     }
 
     private void notifyRoles(Set<Role> roles, Long exceptUserId, String title, String body, Long orderId) {

@@ -8,8 +8,11 @@ import vn.aicf.mobile.domain.PaymentMethod;
 import vn.aicf.mobile.repository.OrderItemRepository;
 import vn.aicf.mobile.repository.OrderItemRepository.TopProduct;
 import vn.aicf.mobile.repository.OrderRepository;
+import vn.aicf.mobile.web.dto.HrDtos.TodayBoard;
+import vn.aicf.mobile.web.dto.ShiftDtos.ShiftResponse;
 import vn.aicf.mobile.web.dto.StatsDtos.Dashboard;
 import vn.aicf.mobile.web.dto.StatsDtos.DayRevenue;
+import vn.aicf.mobile.web.dto.StatsDtos.Operations;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -20,16 +23,37 @@ import java.util.List;
  * THỐNG KÊ cho màn hình Tổng quan của chủ quán / quản lý, đồng thời là nguồn số liệu cho các "công cụ" của Chat AI
  * (AI hỏi doanh thu thì gọi vào đây, không tự bịa số).
  * Doanh thu tính theo NGÀY THU TIỀN (paid_at): bill mở tối qua, thu tiền sáng nay thì tính vào hôm nay.
+ *
+ * <p>{@link #operations()} (khối AI & báo cáo - TV5) chỉ ĐỌC số liệu của 3 khối khác qua service của họ
+ * (ShiftService, AttendanceService, HrService) - không truy vấn thẳng bảng của khối khác, để mỗi khối tự giữ luật của mình.
  */
 @Service
 public class StatsService {
 
     private final OrderRepository orders;
     private final OrderItemRepository items;
+    private final ShiftService shifts;
+    private final AttendanceService attendance;
+    private final HrService hr;
 
-    public StatsService(OrderRepository orders, OrderItemRepository items) {
+    public StatsService(OrderRepository orders, OrderItemRepository items, ShiftService shifts,
+                        AttendanceService attendance, HrService hr) {
         this.orders = orders;
         this.items = items;
+        this.shifts = shifts;
+        this.attendance = attendance;
+        this.hr = hr;
+    }
+
+    /** Vận hành HÔM NAY: ca đang mở, các ca đã đóng + lệch két, chấm công, đơn chờ duyệt. */
+    @Transactional(readOnly = true)
+    public Operations operations() {
+        LocalDate today = LocalDate.now();
+        List<ShiftResponse> closed = shifts.closedBetween(today);
+        TodayBoard board = attendance.todayBoard();
+        return new Operations(today, shifts.currentShift().orElse(null), closed.size(),
+                closed.stream().mapToLong(s -> s.difference() == null ? 0 : s.difference()).sum(),
+                board.scheduled(), board.checkedIn(), board.working(), board.onBreak(), board.late(), hr.pendingCount());
     }
 
     /** Số liệu tổng hợp trong khoảng ngày [from, to] (tính cả 2 đầu). */
