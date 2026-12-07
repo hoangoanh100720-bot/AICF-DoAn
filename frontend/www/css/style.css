@@ -238,7 +238,7 @@ a { color: var(--brand); }
 .actions { display: grid; gap: 10px; margin-top: 12px; }
 .note { color: var(--muted); font-size: .9rem; }
 
-.toasts { position: fixed; left: 50%; bottom: 100px; transform: translateX(-50%); z-index: 90; display: grid; gap: 8px; width: min(92vw, 420px); }
+.toasts { position: fixed; left: 50%; bottom: 100px; transform: translateX(-50%); z-index: 120; display: grid; gap: 8px; width: min(92vw, 420px); }
 .toast { padding: 13px 18px; border-radius: 14px; background: var(--espresso); color: #fff; box-shadow: var(--shadow-lg); font-weight: 600; }
 .toast-error { background: var(--bad); color: #fff; }
 .toast-ok { background: var(--ok); color: #fff; }
