@@ -1,6 +1,7 @@
 package vn.aicf.mobile.web.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
@@ -32,5 +33,15 @@ public final class SettingsDtos {
     }
 
     public record AiSettingsResponse(String geminiModel, boolean geminiKeySet) {
+    }
+
+    public record MailSettings(@Schema(example = "aicf.coffee@gmail.com") String gmail,
+                               @Schema(description = "Đã có Gmail + mật khẩu ứng dụng: quên mật khẩu gửi được email") boolean ready) {
+    }
+
+    public record MailSettingsRequest(
+            @Schema(example = "aicf.coffee@gmail.com") @Email(message = "không đúng định dạng email") String gmail,
+            @Schema(description = "Mật khẩu ứng dụng 16 ký tự của Gmail; để trống = giữ mật khẩu đã lưu") @Size(max = 40) String appPassword,
+            @Schema(description = "true = tắt gửi thư (xóa mật khẩu ứng dụng đã lưu)") Boolean clear) {
     }
 }

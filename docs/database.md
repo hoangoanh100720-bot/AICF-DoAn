@@ -5,7 +5,7 @@ Hệ thống dùng **2 CSDL SQLite**:
 | CSDL | Nằm ở | Vai trò |
 |---|---|---|
 | `aicf-ban-hang.db` | máy chủ (`backend/data/`) | Dữ liệu chính, dùng chung cho mọi người dùng. Tạo và nâng cấp bằng **Flyway** từ các file trong `backend/src/main/resources/db/migration/` |
-| `aicf_local` | trong điện thoại (app Android) | Dữ liệu cục bộ: phiên đăng nhập, phiếu gọi món đang chọn dở, thực đơn lưu tạm để dùng khi mạng chập chờn. Tạo bởi `frontend/www/js/data/local-db.js` |
+| `aicf_local.db` | trong điện thoại (app Android) | Phiếu gọi món đang chọn dở của từng bàn + mã chống gửi trùng. Tạo bởi `frontend/android/app/src/main/java/vn/aicf/mobile/db/CartDb.java` (`SQLiteOpenHelper`). Phiên đăng nhập lưu riêng trong SharedPreferences (`db/Session.java`) |
 
 ## 1. CSDL máy chủ
 
@@ -52,6 +52,7 @@ erDiagram
     users { INTEGER id PK
       TEXT username UK
       TEXT password_hash
+      TEXT password_enc
       TEXT full_name
       TEXT email UK
       TEXT role
@@ -148,7 +149,7 @@ erDiagram
 
 | Bảng | Ý nghĩa | Điểm đáng chú ý |
 |---|---|---|
-| `users` | Tài khoản người trong quán | `password_hash` băm BCrypt; `role` ∈ OWNER (chủ quán) / MANAGER (quản lý) / STAFF (nhân viên bán hàng); `email` trùng tài khoản Google thì đăng nhập Google được, `firebase_uid` lưu liên kết; `active` = 0 khi nhân viên nghỉ (giữ lịch sử đơn) |
+| `users` | Tài khoản người trong quán | `password_hash` băm BCrypt (dùng khi đăng nhập); `password_enc` bản mã hóa AES-GCM của mật khẩu hiện tại để chủ quán xem lại (khóa ở `data/password.key`, V8); `role` ∈ OWNER (chủ quán) / MANAGER (quản lý) / STAFF (nhân viên bán hàng); `email` trùng tài khoản Google thì đăng nhập Google được, `firebase_uid` lưu liên kết; `active` = 0 khi nhân viên nghỉ (giữ lịch sử đơn) |
 | `categories` | Danh mục món | `name` UNIQUE; không xóa được khi còn món (`ON DELETE RESTRICT` + kiểm tra ở service) |
 | `products` | Món | `price ≥ 0`; `available` = 0 thì món hiện "Tạm hết", không gọi được; chỉ mục `idx_products_category` |
 | `dining_tables` | Bàn | `area` để nhóm bàn theo khu vực trên sơ đồ bàn; đặt tên không dùng `tables` để tránh nhầm với khái niệm "bảng" |
@@ -184,19 +185,17 @@ SELECT m.ingredient.id, -SUM(m.changeQty) FROM StockMovement m
 WHERE m.reason = SALE AND m.createdAt >= :from GROUP BY m.ingredient.id
 ```
 
-## 2. CSDL trong điện thoại (`aicf_local`)
+## 2. CSDL trong điện thoại (`aicf_local.db`)
 
 ```sql
-CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-  -- session.token, session.user, server_url, push.token, draft.target, draft.requestId, cache.options (size / topping)
-CREATE TABLE cart_lines (line_key TEXT PRIMARY KEY,           -- "7|4,5" = món 7 + tùy chọn 4, 5
-                         product_id INTEGER NOT NULL, name TEXT NOT NULL, price INTEGER NOT NULL, image_url TEXT,
-                         quantity INTEGER NOT NULL CHECK (quantity > 0), note TEXT,
-                         option_ids TEXT, options_text TEXT, options_price INTEGER NOT NULL DEFAULT 0);
-CREATE TABLE cached_products (id INTEGER PRIMARY KEY, json TEXT NOT NULL, cached_at TEXT NOT NULL);
+CREATE TABLE cart_items (target TEXT NOT NULL,        -- "table:3" / "order:12" / "takeaway": phiếu của bàn / bill nào
+                         line_key TEXT NOT NULL,      -- "7|4,5" = món 7 + tùy chọn 4, 5
+                         product_id INTEGER, name TEXT, price INTEGER, quantity INTEGER, note TEXT,
+                         option_ids TEXT, options_text TEXT, options_price INTEGER,
+                         PRIMARY KEY (target, line_key));
+CREATE TABLE drafts (target TEXT PRIMARY KEY, request_id TEXT);   -- mã chống gửi trùng của từng phiếu
 ```
 
-- `cart_lines` là **phiếu gọi món đang chọn dở** của 1 bàn (`kv.draft.target` = "table:3" / "order:12" / "takeaway"): app bị tắt giữa chừng, mở lại cùng bàn vẫn còn món. Mỗi dòng = 1 món + 1 bộ tùy chọn: cùng món khác size (Size M / Size L) là 2 dòng. Khi gửi chỉ gửi `productId` + `quantity` + ghi chú + `optionIds`, máy chủ tự lấy giá thật. (Bảng `cart_items` của bản trước khi có topping được bỏ khi mở app.)
-- `kv.draft.requestId` = **mã chống gửi trùng** của phiếu: gửi lỗi (mạng chậm) rồi bấm gửi lại thì gửi cùng mã, máy chủ không thêm món lần 2; sửa phiếu thì đổi mã mới, gửi thành công thì xóa.
-- Mạng chập chờn: màn Chọn món đọc `cached_products` và hiện dải báo "Đang mất mạng".
-- PWA trên trình duyệt dùng localStorage với **cùng các hàm** (`kvGet`, `cartList`, `cacheProducts`…) – mẫu Adapter, phần còn lại của app không cần biết bên dưới là gì.
+- `cart_items` là **phiếu gọi món đang chọn dở**: app bị tắt giữa chừng, mở lại cùng bàn vẫn còn món (màn Chọn món báo "Còn N món chọn dở lần trước"). Mỗi dòng = 1 món + 1 bộ tùy chọn: cùng món khác size (Size M / Size L) là 2 dòng. Khi gửi chỉ gửi `productId` + `quantity` + ghi chú + `optionIds`, máy chủ tự lấy giá thật.
+- `drafts.request_id` = **mã chống gửi trùng** của phiếu: gửi lỗi (mạng chậm) rồi bấm gửi lại thì gửi cùng mã, máy chủ không thêm món lần 2; sửa phiếu thì đổi mã mới, gửi thành công thì xóa.
+- Phiên đăng nhập (token JWT, người dùng), mã thông báo đẩy: SharedPreferences `session` (`db/Session.java`).

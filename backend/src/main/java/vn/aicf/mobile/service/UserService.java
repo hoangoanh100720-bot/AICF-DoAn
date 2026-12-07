@@ -12,6 +12,7 @@ import vn.aicf.mobile.repository.UserRepository;
 import vn.aicf.mobile.web.dto.AuthDtos.ChangePasswordRequest;
 import vn.aicf.mobile.web.dto.UserDtos.AdminUpdateRequest;
 import vn.aicf.mobile.web.dto.UserDtos.CreateUserRequest;
+import vn.aicf.mobile.web.dto.UserDtos.PasswordView;
 import vn.aicf.mobile.web.dto.UserDtos.UpdateProfileRequest;
 import vn.aicf.mobile.web.dto.UserDtos.UserResponse;
 
@@ -24,11 +25,13 @@ public class UserService {
     private final UserRepository users;
     private final PasswordEncoder encoder;
     private final PermissionService permissions;
+    private final PasswordVault vault;
 
-    public UserService(UserRepository users, PasswordEncoder encoder, PermissionService permissions) {
+    public UserService(UserRepository users, PasswordEncoder encoder, PermissionService permissions, PasswordVault vault) {
         this.users = users;
         this.encoder = encoder;
         this.permissions = permissions;
+        this.vault = vault;
     }
 
     private UserResponse view(User u) {
@@ -43,12 +46,8 @@ public class UserService {
     @Transactional
     public UserResponse updateProfile(AuthUser me, UpdateProfileRequest r) {
         User u = get(me.id());
-        String email = normalizeEmail(r.email());
-        if (email != null && !email.equalsIgnoreCase(u.getEmail()) && users.existsByEmail(email)) {
-            throw ApiException.conflict("Email đã được dùng cho tài khoản khác");
-        }
         u.setFullName(r.fullName().trim());
-        u.setEmail(email);
+        u.setEmail(uniqueEmail(r.email(), u));
         u.setPhone(AuthService.blankToNull(r.phone()));
         return view(u);   // trong giao dịch: JPA tự UPDATE khi kết thúc (dirty checking), không cần save()
     }
@@ -60,7 +59,7 @@ public class UserService {
                 && (r.currentPassword() == null || !encoder.matches(r.currentPassword(), u.getPasswordHash()))) {
             throw ApiException.badRequest("Mật khẩu hiện tại không đúng");
         }
-        u.setPasswordHash(encoder.encode(r.newPassword()));
+        vault.store(u, r.newPassword());
     }
 
     @Transactional(readOnly = true)
@@ -74,18 +73,14 @@ public class UserService {
     public UserResponse create(AuthUser me, CreateUserRequest r) {
         requireCanAssign(me, r.role());
         String username = r.username().trim().toLowerCase(Locale.ROOT);
-        String email = normalizeEmail(r.email());
         if (users.existsByUsername(username)) {
             throw ApiException.conflict("Tên đăng nhập \"" + username + "\" đã có người dùng");
         }
-        if (email != null && users.existsByEmail(email)) {
-            throw ApiException.conflict("Email đã được dùng cho tài khoản khác");
-        }
         User u = new User();
         u.setUsername(username);
-        u.setPasswordHash(encoder.encode(r.password()));
+        vault.store(u, r.password());
         u.setFullName(r.fullName().trim());
-        u.setEmail(email);
+        u.setEmail(uniqueEmail(r.email(), null));
         u.setPhone(AuthService.blankToNull(r.phone()));
         u.setRole(r.role());
         return view(users.save(u));
@@ -102,6 +97,7 @@ public class UserService {
             requireCanAssign(me, r.role());
         }
         u.setFullName(r.fullName().trim());
+        u.setEmail(uniqueEmail(r.email(), u));
         u.setPhone(AuthService.blankToNull(r.phone()));
         u.setRole(r.role());
         u.setActive(r.active());
@@ -109,9 +105,17 @@ public class UserService {
             if (r.newPassword().length() < 6) {
                 throw ApiException.badRequest("Mật khẩu mới dài ít nhất 6 ký tự");
             }
-            u.setPasswordHash(encoder.encode(r.newPassword()));
+            vault.store(u, r.newPassword());
         }
         return view(u);
+    }
+
+    @Transactional(readOnly = true)
+    public PasswordView password(AuthUser me, Long id) {
+        if (!me.isAdmin()) {
+            throw ApiException.forbidden("Chỉ chủ quán xem được mật khẩu");
+        }
+        return new PasswordView(vault.reveal(get(id)));
     }
 
     private static void requireCanAssign(AuthUser me, Role role) {
@@ -120,10 +124,13 @@ public class UserService {
         }
     }
 
-    // Email lưu chữ thường: Firebase tìm tài khoản theo email chữ thường, còn "=" và UNIQUE của SQLite phân biệt hoa thường.
-    private static String normalizeEmail(String email) {
-        String e = AuthService.blankToNull(email);
-        return e == null ? null : e.toLowerCase(Locale.ROOT);
+    // Email lưu chữ thường: đăng nhập / Firebase tìm theo email chữ thường, còn "=" và UNIQUE của SQLite phân biệt hoa thường.
+    private String uniqueEmail(String email, User owner) {
+        String e = email.trim().toLowerCase(Locale.ROOT);
+        if (!e.equals(owner == null ? null : owner.getEmail()) && users.existsByEmail(e)) {
+            throw ApiException.conflict("Email đã được dùng cho tài khoản khác");
+        }
+        return e;
     }
 
     private User get(Long id) {

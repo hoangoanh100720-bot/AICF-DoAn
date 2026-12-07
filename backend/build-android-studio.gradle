@@ -18,6 +18,7 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
     implementation 'org.springframework.boot:spring-boot-starter-security'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.springframework.boot:spring-boot-starter-mail'
     implementation 'org.xerial:sqlite-jdbc:3.53.4.0'
     implementation 'org.hibernate.orm:hibernate-community-dialects'
     implementation 'org.flywaydb:flyway-core'
@@ -40,11 +41,36 @@ tasks.withType(JavaCompile).configureEach {
     options.compilerArgs << '-parameters'
 }
 
-// Dùng chung CSDL backend/data với run.cmd: chỉ chạy 1 trong 2, không thì báo cổng 8090 đang bận.
-tasks.register('chayBackend', JavaExec) {
+// Bấm ▶ app trong Android Studio sẽ gọi task này (xem app/build.gradle). Backend chạy trong cửa sổ riêng chứ không
+// chạy trong Gradle, nên không chặn việc cài app và đóng Android Studio backend vẫn sống. Cổng 8090 đã có (run.cmd) thì bỏ qua.
+tasks.register('batBackend') {
     group = 'aicf'
-    description = 'Chạy REST API Spring Boot tại http://localhost:8090'
-    classpath = sourceSets.main.runtimeClasspath
-    mainClass = 'vn.aicf.mobile.MobileBackendApplication'
-    workingDir = projectDir
+    description = 'Bật REST API tại http://localhost:8090 nếu chưa chạy'
+    dependsOn 'classes'
+    def classpath = sourceSets.main.runtimeClasspath
+    def dir = projectDir
+    doLast {
+        def running = {
+            try {
+                new Socket('localhost', 8090).close()
+                return true
+            } catch (IOException ignored) {
+                return false
+            }
+        }
+        if (running()) {
+            println 'Backend đã chạy sẵn tại http://localhost:8090'
+            return
+        }
+        // Classpath quá dài cho dòng lệnh "start" của Windows (giới hạn 8191 ký tự) nên ghi ra file đối số của java
+        def argFile = new File(dir, 'build/backend.args')
+        argFile.text = '-cp "' + classpath.asPath.replace('\\', '/') + '" vn.aicf.mobile.MobileBackendApplication'
+        def java = new File(System.getProperty('java.home'), 'bin/java.exe').path
+        new ProcessBuilder('cmd', '/c', 'start', '"AICF Backend 8090"', '/min', java, '@' + argFile.path).directory(dir).start()
+        for (int i = 0; i < 120 && !running(); i++) {
+            Thread.sleep(1000)
+        }
+        println running() ? 'Đã bật backend tại http://localhost:8090 (cửa sổ "AICF Backend 8090", đóng cửa sổ đó là tắt backend)'
+                : 'Backend chưa lên sau 2 phút, xem lỗi trong cửa sổ "AICF Backend 8090"'
+    }
 }

@@ -21,6 +21,9 @@ public class User extends BaseEntity {
     @Column(name = "password_hash")
     private String passwordHash;
 
+    @Column(name = "password_enc")
+    private String passwordEnc;
+
     @Column(name = "full_name", nullable = false)
     private String fullName;
 

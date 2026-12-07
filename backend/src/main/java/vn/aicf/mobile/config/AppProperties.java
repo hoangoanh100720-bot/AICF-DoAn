@@ -7,7 +7,6 @@ import java.util.List;
 @ConfigurationProperties(prefix = "app")
 public record AppProperties(
         String dataDir,
-        String frontendDir,
         Jwt jwt,
         List<String> corsOrigins,
         Firebase firebase,

@@ -27,13 +27,17 @@ public final class CatalogDtos {
             @NotBlank(message = "không được để trống") @Size(max = 100) String name,
             @Size(max = 500) String description,
             @Min(value = 0, message = "không được âm") @Max(value = 10_000_000, message = "quá lớn") long price,
-            @Size(max = 500) String imageUrl,
+            @Schema(description = "Link ảnh; ảnh chọn từ máy thì gửi lên POST /api/products/{id}/image") @Size(max = 500) String imageUrl,
             boolean available) {
     }
 
     public record ProductResponse(Long id, Long categoryId, String categoryName, String categoryIcon, String name,
                                   String description, long price, String imageUrl, boolean available,
-                                  @Schema(description = "Top bán chạy 30 ngày qua (nhãn \"Bán chạy\" trên app)") boolean bestSeller) {
+                                  @Schema(description = "Top bán chạy 30 ngày qua (nhãn \"Bán chạy\" trên app)") boolean bestSeller,
+                                  @Schema(description = "Kho không đủ nguyên liệu cho 1 phần theo công thức: app hiện \"Đã hết\", không gọi được")
+                                  boolean soldOut,
+                                  @Schema(example = "Sữa đặc, Cà phê bột", description = "Nguyên liệu đang thiếu (khi soldOut)")
+                                  String missingIngredients) {
     }
 
     public record TableRequest(

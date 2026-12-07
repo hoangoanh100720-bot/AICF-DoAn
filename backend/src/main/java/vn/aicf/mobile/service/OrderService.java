@@ -281,6 +281,10 @@ public class OrderService {
         if (!p.isAvailable()) {
             throw ApiException.conflict("Món \"" + p.getName() + "\" đang tạm hết");
         }
+        List<String> missing = inventory.missingIngredients(List.of(p.getId())).get(p.getId());
+        if (missing != null) {
+            throw ApiException.conflict("Món \"" + p.getName() + "\" đã hết (kho hết " + String.join(", ", missing) + ")");
+        }
         ProductOptionService.Applied applied = options.resolve(p, ir.optionIds());
         OrderItem item = new OrderItem();
         item.setProduct(p);

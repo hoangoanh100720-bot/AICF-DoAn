@@ -6,7 +6,7 @@
 <style>
 /* VOICE everyday: học bài trước buổi vấn đáp
    IDEA một tờ bill cà phê đi dọc quầy: mỗi trạm là 1 lớp Spring mà request đi qua
-   PICTURE sơ đồ đường đi của request, chọn tình huống (201/400/401/403/409/webhook), bấm từng trạm thấy code thật của đồ án
+   PICTURE sơ đồ đường đi của request, chọn tình huống (201/400/401/403/409/SePay), bấm từng trạm thấy code thật của đồ án
    COLOUR nền trắng, mực espresso, nâu cà phê dẫn dắt, dải kem làm nền khối, xanh = thành công, đỏ = lỗi
    TYPE Be Vietnam Pro 800 + Be Vietnam Pro, JetBrains Mono cho code
    LAYOUT laptop: tiêu đề trên, dưới là đường ray trạm (trái) + bảng code (phải); điện thoại: chip tình huống, hàng chấm trạm, bảng code */
@@ -131,10 +131,10 @@ footer{color:var(--mute);font-size:14px;border-top:1px solid var(--line)}
       <p class="lead">Mọi ví dụ lấy từ code thật của đồ án AICF Coffee (thư mục <code>backend/</code>). Chọn 1 tình huống bên dưới rồi bấm <b>Tiếp</b> để xem request đi qua từng lớp, dừng ở đâu và trả mã gì.</p>
     </div>
     <div class="facts" aria-label="Quy mô backend">
-      <div><b>71</b><span>API</span></div>
-      <div><b>13</b><span>nhóm Swagger</span></div>
-      <div><b>14</b><span>Controller</span></div>
-      <div><b>15</b><span>bảng SQLite</span></div>
+      <div><b>102</b><span>API</span></div>
+      <div><b>17</b><span>nhóm Swagger</span></div>
+      <div><b>20</b><span>Controller</span></div>
+      <div><b>21</b><span>bảng SQLite</span></div>
     </div>
   </div>
 </header>
@@ -226,9 +226,9 @@ footer{color:var(--mute);font-size:14px;border-top:1px solid var(--line)}
       <li><b>Service</b>: <code>@Transactional(readOnly = true) receipt(id)</code>; không có → <code>ApiException.notFound</code>, chưa thu → <code>conflict</code>.</li>
       <li><b>Controller</b>: <code>@GetMapping("/{id}/receipt")</code> + <code>@Operation</code> trong <code>OrderController</code>.</li>
       <li><b>Quyền</b>: <code>/api/orders/**</code> đã là "đã đăng nhập"; chỉ quản lý thì thêm <code>@PreAuthorize</code>.</li>
-      <li><b>CSDL</b>: cần cột mới thì thêm file <code>V4__mo_ta.sql</code>, không sửa V1–V3.</li>
-      <li><b>Kiểm thử</b>: thêm vào <code>ApiFlowTest</code>, sửa số 71 → 72 trong <code>swaggerListsAll71Apis</code>.</li>
-      <li><b>App + tài liệu</b>: thêm hàm vào <code>orderRepo</code> (<code>repositories.js</code>), thêm dòng vào <code>docs/api.md</code>.</li>
+      <li><b>CSDL</b>: cần cột mới thì thêm file <code>V9__mo_ta.sql</code>, không sửa V1–V8.</li>
+      <li><b>Thử</b>: mở <code>/swagger-ui.html</code>, bấm <i>Authorize</i> dán token, <i>Try it out</i> gọi API mới.</li>
+      <li><b>App + tài liệu</b>: thêm hàm vào <code>api/OrderApi.java</code> (Retrofit: <code>@GET("api/orders/{id}/receipt")</code>), thêm dòng vào <code>docs/api.md</code>.</li>
     </ol>
   </div>
 </section>
@@ -249,7 +249,7 @@ function hl(src) {
 }
 
 const STATIONS = [
-  { nm: 'App gửi request', fl: 'frontend/www/js/core/http.js' },
+  { nm: 'App gửi request', fl: 'app: api/ApiClient.java (Retrofit)' },
   { nm: 'JwtAuthFilter', fl: 'config/JwtAuthFilter.java' },
   { nm: 'SecurityConfig', fl: 'config/SecurityConfig.java' },
   { nm: 'Controller + DTO @Valid', fl: 'web/OrderController.java' },
@@ -264,16 +264,23 @@ if (header != null && header.startsWith("Bearer ")) {
     jwtService.parse(header.substring(7).trim())        // kiểm tra chữ ký + hạn 72 giờ
             .flatMap(userRepository::findById)           // nạp lại người dùng từ CSDL
             .filter(u -> u.isActive())                   // bị khóa là mất quyền ngay
-            .ifPresent(u -> SecurityContextHolder.getContext().setAuthentication(
-                    new UsernamePasswordAuthenticationToken(AuthUser.of(u), null,
-                            List.of(new SimpleGrantedAuthority("ROLE_" + u.getRole().name())))));
+            .ifPresent(u -> {
+                Set<Perm> perms = permissions.of(u.getRole());   // quyền của vai trò (chủ quán chỉnh được)
+                List<SimpleGrantedAuthority> authorities = new ArrayList<>();
+                authorities.add(new SimpleGrantedAuthority("ROLE_" + u.getRole().name()));
+                perms.forEach(p -> authorities.add(new SimpleGrantedAuthority("PERM_" + p.name())));
+                SecurityContextHolder.getContext().setAuthentication(
+                        new UsernamePasswordAuthenticationToken(AuthUser.of(u, perms), null, authorities));
+            });
 }
 chain.doFilter(request, response);                     // luôn cho đi tiếp, SecurityConfig quyết định` },
   sec: { cap: 'config/SecurityConfig.java: luật đọc từ trên xuống, khớp luật nào trước dùng luật đó', code: `.requestMatchers("/api/auth/**", "/api/health", "/api/shop").permitAll()
-.requestMatchers(HttpMethod.POST, "/api/payments/sepay/webhook").permitAll()
 .requestMatchers(HttpMethod.GET, "/api/categories/**", "/api/products/**", "/api/tables/**").authenticated()
-.requestMatchers("/api/stats/**", "/api/users/**").hasAnyRole("OWNER", "MANAGER")
-.requestMatchers("/api/settings/**").hasRole("OWNER")
+.requestMatchers("/api/categories/**", "/api/products/**", "/api/tables/**").hasAuthority("PERM_MENU_MANAGE")
+.requestMatchers("/api/users/**").hasAuthority("PERM_USER_MANAGE")
+.requestMatchers("/api/stats/**").hasAuthority("PERM_STATS_VIEW")
+.requestMatchers("/api/permissions/**").hasRole("ADMIN")      // chỉ chủ quán sửa bảng quyền
+.requestMatchers("/api/settings/**").hasAuthority("PERM_SETTINGS")
 .requestMatchers("/api/**").authenticated()                // mọi API còn lại: chỉ cần đăng nhập` },
   ctl: { cap: 'web/OrderController.java', code: `@Tag(name = "06. Đơn hàng")
 @RestController                          // giá trị trả về -> JSON (Jackson)
@@ -341,22 +348,21 @@ public class GlobalExceptionHandler {
   ep: { cap: 'config/SecurityConfig.java: lỗi 401 / 403 cũng trả JSON cùng dạng', code: `.exceptionHandling(e -> e
         .authenticationEntryPoint((req, res, ex) ->            // chưa đăng nhập
                 writeError(res, json, 401, "Unauthorized", "Bạn cần đăng nhập (token thiếu, sai hoặc đã hết hạn)"))
-        .accessDeniedHandler((req, res, ex) ->                 // đăng nhập rồi nhưng sai vai trò
+        .accessDeniedHandler((req, res, ex) ->                 // đăng nhập rồi nhưng thiếu quyền
                 writeError(res, json, 403, "Forbidden", "Bạn không có quyền thực hiện thao tác này")))` },
-  hook: { cap: 'web/SePayController.java + service/SePayService.java (rút gọn)', code: `@PostMapping("/api/payments/sepay/webhook")    // SePay gọi tới, KHÔNG có JWT
-@SecurityRequirements
-public Map<String, Object> webhook(@RequestHeader(value = "Authorization", required = false) String authorization,
-                                   @RequestBody SePayWebhook body) {
-    sePay.handleWebhook(authorization, body);
-    return Map.of("success", true);             // SePay cần đúng câu này
+  hook: { cap: 'web/SePayController.java + service/SePayService.check (rút gọn)', code: `@PostMapping("/api/payments/sepay/check/{orderId}")   // app gọi 4 giây 1 lần khi đang hiện mã QR
+public PaymentCheck check(@PathVariable Long orderId) {
+    return sePay.check(orderId);
 }
 
-// SePayService.handleWebhook
-if (!MessageDigest.isEqual(sent.getBytes(UTF_8), key.getBytes(UTF_8)))   // so khóa Apikey
-    throw ApiException.unauthorized("Sai khóa webhook SePay");` },
-  hookSvc: { cap: 'service/SePayService.java + OrderService.confirmTransfer', code: `for (OrderResponse o : orders.openOrders())
-    if (!o.paid() && contentHasCode(tx.content(), o.code())) {   // nội dung có mã đơn?
-        orders.confirmTransfer(o.id(), tx.transferAmount(), tx.referenceCode());
+// SePayService.check
+if (o.paid()) return new PaymentCheck(true, auto, "Đã nhận tiền", o);
+if (token().isBlank()) return new PaymentCheck(false, false, "Chưa nối SePay: ...", o);   // nhân viên tự xác nhận
+pollSePay();   // GET https://my.sepay.vn/userapi/transactions/list, header "Bearer <API Token>", tối đa 1 lần / 3 giây` },
+  hookSvc: { cap: 'service/SePayService.process + OrderService.confirmTransfer', code: `if (!handled.add(txId)) return;                               // mỗi giao dịch chỉ xử lý 1 lần
+for (OrderResponse o : orders.openOrders())
+    if (!o.paid() && contentHasCode(content, o.code())) {        // nội dung có mã đơn?
+        orders.confirmTransfer(o.id(), amount, reference);
         return;
     }
 
@@ -378,7 +384,7 @@ const SCN = [
     resp: '{ "id": 42, "code": "DH20261203-0042", "tableName": "Bàn 03",\n  "status": "NEW", "totalAmount": 64000, "items": [ ... ] }',
     steps: [
       [req('POST /api/orders\nAuthorization: Bearer eyJhbGciOiJIUzI1NiJ9...\nContent-Type: application/json\n\n{ "orderType": "DINE_IN", "tableId": 3,\n  "items": [ { "productId": 1, "quantity": 2, "note": "ít đá" } ],\n  "requestId": "6f1c2e0a-..." }'), 'Nhân viên chạm Bàn 03, chọn 2 ly, bấm Gửi pha chế. HttpClient tự gắn token, đổi object sang JSON.'],
-      [CODE.jwt, 'Header có "Bearer ...": kiểm tra chữ ký, nạp tài khoản nhanvien, gán vai trò ROLE_STAFF cho request này.'],
+      [CODE.jwt, 'Header có "Bearer ...": kiểm tra chữ ký, nạp tài khoản nhanvien (thu ngân), gán ROLE_CASHIER + các quyền PERM_ORDER, PERM_PAYMENT… cho request này.'],
       [CODE.sec, 'Đường dẫn /api/orders khớp luật cuối "/api/**" → chỉ cần đã đăng nhập. Qua.'],
       [CODE.ctl, 'Spring tìm hàm có @PostMapping trên /api/orders, đổi body JSON thành CreateOrderRequest (@RequestBody), chạy @Valid: đủ dữ liệu. Qua.'],
       [CODE.svc, 'Bàn 03 đang trống, lấy giá từng món từ CSDL, tính tổng, lưu bill, báo cả quán "Đơn mới · Bàn 03".'],
@@ -389,7 +395,7 @@ const SCN = [
     resp: '{ "status": 400, "error": "Bad Request", "message": "Dữ liệu không hợp lệ",\n  "details": [ "items[0].quantity: ít nhất 1" ] }',
     steps: [
       [req('POST /api/orders\nAuthorization: Bearer eyJhbGciOiJIUzI1NiJ9...\n\n{ "orderType": "DINE_IN", "tableId": 3,\n  "items": [ { "productId": 1, "quantity": 0 } ] }'), 'App lỗi (hoặc ai đó gọi thẳng API) gửi số lượng 0.'],
-      [CODE.jwt, 'Token hợp lệ, vai trò ROLE_STAFF.'],
+      [CODE.jwt, 'Token hợp lệ, vai trò ROLE_CASHIER.'],
       [CODE.sec, 'Khớp "/api/**" → đã đăng nhập là được. Qua.'],
       [CODE.dto, '@Min(1) trên quantity không đạt → Spring ném MethodArgumentNotValidException NGAY, hàm create() không chạy, CSDL không bị đụng tới.'],
       [CODE.svc, 'Bỏ qua.'], [CODE.repo, 'Bỏ qua.'],
@@ -404,12 +410,12 @@ const SCN = [
       [CODE.ctl, 'Bỏ qua.'], [CODE.svc, 'Bỏ qua.'], [CODE.repo, 'Bỏ qua.'],
       [CODE.ep, 'authenticationEntryPoint viết JSON 401. App nhận 401 thì đưa về màn đăng nhập.'],
     ] },
-  { id: 'r403', label: 'Nhân viên xem doanh thu', st: '403', code: 403, stopAt: 2,
+  { id: 'r403', label: 'Thu ngân xem doanh thu', st: '403', code: 403, stopAt: 2,
     resp: '{ "status": 403, "error": "Forbidden",\n  "message": "Bạn không có quyền thực hiện thao tác này" }',
     steps: [
       [req('GET /api/stats/dashboard\nAuthorization: Bearer <token của nhanvien>'), 'Đăng nhập bằng nhanvien rồi gọi API thống kê (thử trên Swagger).'],
-      [CODE.jwt, 'Token hợp lệ → người dùng nhanvien, vai trò ROLE_STAFF.'],
-      [CODE.sec, '/api/stats/** chỉ cho OWNER, MANAGER. Đã đăng nhập nhưng sai vai trò → chặn.'],
+      [CODE.jwt, 'Token hợp lệ → người dùng nhanvien (thu ngân): có PERM_ORDER, PERM_PAYMENT… nhưng không có PERM_STATS_VIEW.'],
+      [CODE.sec, '/api/stats/** cần quyền PERM_STATS_VIEW (mặc định Chủ quán, Quản lý). Đã đăng nhập nhưng thiếu quyền → chặn.'],
       [CODE.ctl, 'Bỏ qua.'], [CODE.svc, 'Bỏ qua.'], [CODE.repo, 'Bỏ qua.'],
       [CODE.ep, 'accessDeniedHandler trả 403. Khác 401: biết bạn là ai, nhưng bạn không được làm việc này.'],
     ] },
@@ -423,17 +429,17 @@ const SCN = [
       [CODE.repo, 'Chỉ có câu SELECT kiểm tra; không INSERT gì.'],
       [CODE.err, 'handleApi đọc status 409 trong ApiException, trả JSON. Dữ liệu đúng nhưng mâu thuẫn với trạng thái hiện tại → 409, không phải 400.'],
     ] },
-  { id: 'hook', label: 'Webhook SePay', st: '200', code: 200, stopAt: -1,
+  { id: 'hook', label: 'Hỏi SePay tiền về chưa', st: '200', code: 200, stopAt: -1,
     names: { 3: 'SePayController', 4: 'SePayService + OrderService' },
-    resp: '{ "success": true }',
+    resp: '{ "paid": true, "autoConfirm": true, "message": "Đã nhận tiền",\n  "order": { "id": 42, "paid": true, "paymentMethod": "BANK_TRANSFER", ... } }',
     steps: [
-      [req('POST /api/payments/sepay/webhook          (SePay gửi, không phải app)\nAuthorization: Apikey khoa-bi-mat-cua-quan\n\n{ "id": 92704, "transferType": "in", "transferAmount": 64000,\n  "content": "MBVCB.123 DH202612030042 CT tu NGUYEN VAN A" }'), 'Khách quét mã VietQR và chuyển khoản. SePay thấy tiền vào tài khoản quán, tự gọi API của mình. Chiều ngược với bình thường.'],
-      [CODE.jwt, 'Header là "Apikey ..." chứ không phải "Bearer ..." → filter bỏ qua, request không có người dùng.'],
-      [CODE.sec, 'Luật riêng: POST /api/payments/sepay/webhook là permitAll. Không có luật này thì bị 401 như tình huống "Thiếu token".'],
-      [CODE.hook, 'Controller nhận JSON của SePay. SePayService tự xác thực: so khóa Apikey với khóa chủ quán đã cài (sai → 401).'],
-      [CODE.hookSvc, 'Tìm bill chưa thu có mã DH202612030042 trong nội dung, đủ tiền → ghi đã thu bằng Chuyển khoản, báo cả quán.'],
+      [req('POST /api/payments/sepay/check/42          (app đang hiện mã VietQR, 4 giây gọi 1 lần)\nAuthorization: Bearer eyJhbGciOiJIUzI1NiJ9...'), 'Khách quét mã VietQR (nội dung = mã đơn DH202612030042). Màn Thanh toán (PaymentActivity) hỏi máy chủ tiền về chưa.'],
+      [CODE.jwt, 'Token hợp lệ → người dùng thu ngân.'],
+      [CODE.sec, 'Khớp "/api/**" → đã đăng nhập là được. Qua.'],
+      [CODE.hook, 'Bill chưa thu, quán đã cài API Token → máy chủ tự hỏi SePay danh sách giao dịch gần đây (không cần webhook, nên chạy được cả ở localhost).'],
+      [CODE.hookSvc, 'Có giao dịch nội dung chứa DH202612030042, đủ 64.000 đ → ghi đã thu bằng Chuyển khoản, báo cả quán "Đã nhận chuyển khoản".'],
       [CODE.repo, 'Hibernate tự UPDATE bảng orders khi giao dịch kết thúc (dirty checking), không cần gọi save().'],
-      [{ cap: 'Trả cho SePay', code: 'HTTP/1.1 200 OK\n{ "success": true }' }, 'SePay chỉ coi là thành công khi nhận 200 + {"success": true}; gửi lại cùng giao dịch thì bill đã thu nên bỏ qua.'],
+      [{ cap: 'Trả JSON cho app', code: 'HTTP/1.1 200 OK\n{ "paid": true, ... }' }, 'App thấy paid = true → hiện "Đã nhận tiền chuyển khoản", dừng hỏi. Chưa có tiền thì paid = false, 4 giây sau hỏi lại.'],
     ] },
 ];
 
@@ -518,10 +524,9 @@ const ANN = [
   ['@RestControllerAdvice @ExceptionHandler', 'Bắt lỗi của mọi Controller ở 1 chỗ, đổi thành JSON.', 'common/GlobalExceptionHandler.java'],
   ['@Async', 'Chạy nền, người dùng không phải chờ.', 'PushSender (gửi FCM)'],
   ['@Tag @Operation @Parameter @Schema', 'Mô tả cho trang Swagger, không ảnh hưởng chạy.', '@Tag(name = "06. Đơn hàng")'],
-  ['@SecurityRequirements', 'Swagger: API này không cần nút Authorize.', 'webhook SePay, /api/health'],
+  ['@SecurityRequirements', 'Swagger: API này không cần nút Authorize.', 'AuthController: login, register, forgot-password'],
   ['@SpringBootApplication', 'Điểm khởi động; tự quét mọi lớp trong gói vn.aicf.mobile.', 'MobileBackendApplication'],
   ['@Getter @Setter (Lombok)', 'Tự sinh getter / setter lúc biên dịch.', 'domain/*.java'],
-  ['@SpringBootTest @AutoConfigureMockMvc @MockitoBean', 'Kiểm thử: chạy cả app, gọi API giả lập HTTP, thay Firebase bằng bản giả.', 'ApiFlowTest.java'],
 ];
 function renderAnn() {
   const q = $('annQ').value.trim().toLowerCase();
@@ -535,14 +540,14 @@ const QA = [
   ['REST API là gì?', 'Cách thiết kế API: mỗi thứ trong hệ thống là 1 tài nguyên có địa chỉ (/api/orders/7), phương thức HTTP nói muốn làm gì (GET đọc, POST tạo…), dữ liệu trao đổi bằng JSON, mã trạng thái HTTP báo kết quả.', 'docs/api.md, trang Swagger /swagger-ui.html'],
   ['"Stateless" là gì, đồ án làm thế nào?', 'Máy chủ không nhớ phiên đăng nhập giữa 2 request. Mỗi request tự mang JWT trong header Authorization, máy chủ kiểm tra lại mỗi lần. Nhờ vậy nhiều máy trong quán gọi cùng lúc không lẫn nhau.', 'SecurityConfig: SessionCreationPolicy.STATELESS'],
   ['PUT khác PATCH thế nào?', 'PUT gửi lại TOÀN BỘ tài nguyên để thay thế (PUT /api/products/5 gửi đủ tên, giá, danh mục). PATCH chỉ sửa 1 phần (PATCH /api/orders/7/status chỉ gửi trạng thái).', 'ProductController (PUT), OrderController.updateStatus (PATCH)'],
-  ['Idempotent là gì? POST có idempotent không?', 'Gọi 1 lần hay nhiều lần kết quả như nhau. GET, PUT, DELETE là idempotent; POST thì không: bấm "Gửi pha chế" 2 lần do mạng chậm sẽ mở 2 bill. Đồ án chống bằng requestId: gửi lại cùng mã thì trả bill cũ.', 'OrderService.create (findByRequestId), bài test sameRequestIdIsSavedOnlyOnce'],
+  ['Idempotent là gì? POST có idempotent không?', 'Gọi 1 lần hay nhiều lần kết quả như nhau. GET, PUT, DELETE là idempotent; POST thì không: bấm "Gửi pha chế" 2 lần do mạng chậm sẽ mở 2 bill. Đồ án chống bằng requestId: gửi lại cùng mã thì trả bill cũ.', 'OrderService.create (findByRequestId), app: CartDb giữ requestId của phiếu'],
   ['401 khác 403?', '401: không biết bạn là ai (thiếu / sai / hết hạn token). 403: biết bạn là ai nhưng bạn không có quyền (nhân viên xem doanh thu).', 'SecurityConfig.exceptionHandling'],
   ['400 khác 409?', '400: dữ liệu gửi lên sai định dạng / ràng buộc (số lượng 0). 409: dữ liệu đúng nhưng mâu thuẫn với trạng thái hiện tại (bàn đã có bill, đơn đã thu tiền).', 'ApiException.badRequest / conflict'],
   ['Vì sao mở bill trả 201 chứ không phải 200?', '201 Created nghĩa là vừa tạo tài nguyên mới, đúng chuẩn HTTP cho POST tạo mới. Làm bằng @ResponseStatus(HttpStatus.CREATED). Xóa xong trả 204 No Content vì không có gì để trả.', 'OrderController.create, CrudController.delete'],
   ['Spring Boot'],
   ['Spring Boot khác Spring thế nào?', 'Spring là bộ framework; Spring Boot cấu hình sẵn: có Tomcat nhúng (chạy java -jar là có máy chủ), "starter" gom thư viện, tự cấu hình theo thư viện có trong dự án và application.yml.', 'pom.xml (spring-boot-starter-web, -data-jpa, -security, -validation)'],
   ['@RestController khác @Controller?', '@Controller trả về tên trang HTML. @RestController = @Controller + @ResponseBody: giá trị trả về được Jackson đổi thẳng thành JSON.', 'web/*Controller.java'],
-  ['Dependency Injection là gì?', 'Lớp không tự new đối tượng nó cần; khai báo trong constructor, Spring tự truyền vào (tiêm). Dễ thay thế khi kiểm thử (Firebase giả bằng @MockitoBean). Mỗi @Service mặc định chỉ có 1 đối tượng (singleton).', 'OrderService(OrderRepository orders, …)'],
+  ['Dependency Injection là gì?', 'Lớp không tự new đối tượng nó cần; khai báo trong constructor, Spring tự truyền vào (tiêm). Đổi lớp cài đặt không phải sửa nơi dùng. Mỗi @Service mặc định chỉ có 1 đối tượng (singleton).', 'OrderService(OrderRepository orders, …)'],
   ['Vì sao chia Controller - Service - Repository?', 'Mỗi lớp 1 việc: Controller lo HTTP, Service lo nghiệp vụ và giao dịch, Repository lo truy vấn. Đổi 1 lớp không ảnh hưởng lớp khác, 5 người làm 5 nhóm API mà code cùng 1 kiểu.', 'web/, service/, repository/'],
   ['DTO là gì, sao không trả thẳng Entity?', 'DTO chỉ chứa dữ liệu vào / ra. Trả Entity sẽ lộ trường nội bộ (mật khẩu băm), lỗi vòng lặp JSON do quan hệ 2 chiều, lỗi LAZY. DTO vào còn chặn app gửi những trường không được sửa (giá).', 'web/dto/*Dtos.java, OrderResponse.of(entity)'],
   ['@PathVariable, @RequestParam, @RequestBody khác nhau?', 'PathVariable: giá trị trên đường dẫn /orders/{id}. RequestParam: sau dấu ?, thường để lọc. RequestBody: cả khối JSON trong thân request, đổi thành DTO.', 'OrderController'],
@@ -558,10 +563,10 @@ const QA = [
   ['JWT hoạt động thế nào?', 'Đăng nhập đúng → JwtService tạo chuỗi có chữ ký (chứa id người dùng, hạn 72 giờ). App gửi kèm mọi request; JwtAuthFilter kiểm tra chữ ký, nạp người dùng từ CSDL (bị khóa là mất quyền ngay).', 'config/JwtService.java, JwtAuthFilter.java'],
   ['Mật khẩu lưu thế nào?', 'Băm 1 chiều bằng BCrypt, có muối ngẫu nhiên và chậm có chủ đích, nên lộ CSDL cũng khó dò ra mật khẩu.', 'SecurityConfig.passwordEncoder()'],
   ['Phân quyền ở mấy tầng?', '3 tầng: theo đường dẫn trong SecurityConfig (cả nhóm API), theo hàm bằng @PreAuthorize, theo dữ liệu trong Service (nhân viên chỉ hủy được bill chưa pha).', 'SecurityConfig, UserController, OrderService'],
-  ['CORS là gì, sao cần?', 'Trình duyệt chặn trang ở nguồn này gọi API ở nguồn khác. App Capacitor chạy ở http://localhost trong điện thoại nên máy chủ phải khai báo cho phép nguồn đó.', 'SecurityConfig.corsConfigurationSource, app.cors-origins'],
-  ['Webhook SePay xác thực thế nào khi không có JWT?', 'Đường dẫn webhook là permitAll; SePayService tự so header "Authorization: Apikey <khóa>" với khóa chủ quán đã cài (so sánh thời gian hằng). Sai → 401. Luôn trả {"success": true} để SePay không gửi lại.', 'service/SePayService.java, docs/Huong-dan-SePay.md'],
+  ['CORS là gì, app Android có cần không?', 'Trình duyệt chặn trang ở nguồn này gọi API ở nguồn khác (chỉ trình duyệt kiểm tra CORS). App Android native gọi bằng Retrofit / OkHttp nên không bị CORS; máy chủ vẫn khai báo các nguồn được phép cho trường hợp mở API từ trình duyệt.', 'SecurityConfig.corsConfigurationSource, app.cors-origins'],
+  ['SePay báo tiền về thế nào?', 'Không dùng webhook (cần địa chỉ Internet công khai). App đang hiện mã QR gọi POST /api/payments/sepay/check/{id} 4 giây 1 lần; máy chủ dùng API Token chủ quán đã cài hỏi SePay giao dịch gần đây (tối đa 1 lần / 3 giây). Nội dung chứa mã đơn và đủ tiền → ghi đã thu; mỗi giao dịch chỉ xử lý 1 lần.', 'service/SePayService.java, docs/Huong-dan-SePay.md'],
   ['Đồ án & kiểm thử'],
-  ['Kiểm thử API thế nào?', '16 bài JUnit trong ApiFlowTest: khởi động cả app trên file SQLite tạm, gọi API bằng MockMvc như app thật gọi, kiểm tra mã trả về và JSON. Firebase thay bằng bản giả (@MockitoBean), SePay giả bằng HttpServer trong test.', 'backend/src/test/…/ApiFlowTest.java, run.cmd test'],
+  ['Kiểm thử API thế nào?', 'Thử trực tiếp trên Swagger UI (/swagger-ui.html: Authorize dán token, Try it out) hoặc nhập /v3/api-docs vào Postman. Thử cả luồng bằng app trên máy ảo Android (gọi máy chủ qua 10.0.2.2:8090).', 'trang /swagger-ui.html, docs/api.md'],
   ['Sao giá món do máy chủ tính?', 'Không tin dữ liệu từ app: ai cũng gọi được API với giá tùy ý. DTO chỉ nhận id món, số lượng; Service lấy giá từ bảng products và chụp lại giá lúc gọi vào order_items.', 'OrderService.newItem'],
 ];
 let qaHtml = '';
@@ -569,18 +574,18 @@ QA.forEach((q) => { qaHtml += q.length === 1 ? '<div class="grp">' + esc(q[0]) +
 $('qa').innerHTML = qaHtml;
 
 const QZ = [
-  ['Nhân viên đăng nhập đúng rồi gọi GET /api/stats/dashboard. Máy chủ trả mã gì?', ['200', '401', '403', '404'], 2, 'Đã biết là ai (token hợp lệ) nhưng /api/stats/** chỉ cho OWNER, MANAGER → 403.'],
+  ['Thu ngân đăng nhập đúng rồi gọi GET /api/stats/dashboard. Máy chủ trả mã gì?', ['200', '401', '403', '404'], 2, 'Đã biết là ai (token hợp lệ) nhưng /api/stats/** cần quyền PERM_STATS_VIEW (mặc định Chủ quán, Quản lý) → 403.'],
   ['Gọi GET /api/orders/active không kèm token. Mã trả về?', ['401', '403', '400', '500'], 0, 'Chưa đăng nhập → authenticationEntryPoint trả 401.'],
   ['Annotation nào đổi body JSON thành DTO?', ['@PathVariable', '@RequestParam', '@RequestBody', '@ResponseBody'], 2, '@RequestBody: Jackson đọc thân request thành CreateOrderRequest.'],
   ['Muốn @NotNull, @Min trong DTO được kiểm tra, Controller phải có gì?', ['@Transactional', '@Valid trước tham số', '@Service', '@Query'], 1, 'Ràng buộc chỉ chạy khi tham số có @Valid; sai → 400 kèm details.'],
   ['Mở bill thành công trả mã nào và nhờ đâu?', ['200, mặc định', '201, nhờ @ResponseStatus(HttpStatus.CREATED)', '204, nhờ ResponseEntity', '202, nhờ @Async'], 1, 'POST tạo mới trả 201 Created.'],
   ['Vì sao CreateOrderRequest không có trường giá?', ['Quên thêm', 'Giá do Service lấy từ CSDL, app không sửa được giá', 'JSON không chứa được số', 'Giá nằm trong JWT'], 1, 'Không tin giá từ app; Service đọc bảng products.'],
   ['Đổi trạng thái đơn (Bắt đầu pha / Xong) dùng phương thức nào?', ['PUT', 'POST', 'PATCH', 'GET'], 2, 'Chỉ sửa 1 phần của đơn → PATCH /api/orders/{id}/status.'],
-  ['Cần thêm 1 cột vào bảng đã có dữ liệu thật. Làm gì?', ['Sửa file V1__luoc_do_ban_dau.sql', 'Xóa file .db rồi chạy lại', 'Thêm file mới V4__mo_ta.sql', 'Sửa Entity là đủ'], 2, 'Flyway chạy file mới, không sửa file đã chạy (sửa thì Flyway báo lỗi checksum).'],
+  ['Cần thêm 1 cột vào bảng đã có dữ liệu thật. Làm gì?', ['Sửa file V1__luoc_do_ban_dau.sql', 'Xóa file .db rồi chạy lại', 'Thêm file mới V9__mo_ta.sql', 'Sửa Entity là đủ'], 2, 'Flyway chạy file mới, không sửa file đã chạy (sửa thì Flyway báo lỗi checksum).'],
   ['@Transactional trên OrderService.create có tác dụng gì?', ['Chạy nhanh hơn', 'Lỗi giữa chừng thì không lưu gì (rollback)', 'Tự trả JSON', 'Kiểm tra quyền'], 1, 'Cả hàm là 1 giao dịch.'],
-  ['Webhook SePay không có JWT. Máy chủ xác thực SePay bằng gì?', ['Không xác thực', 'Mật khẩu chủ quán', 'Header Authorization: Apikey <khóa> so với khóa đã cài', 'Địa chỉ IP người gọi'], 2, 'Đường dẫn permitAll, SePayService tự so khóa; sai → 401.'],
+  ['App hiện mã QR chuyển khoản. Làm sao máy chủ biết khách đã chuyển?', ['SePay gọi webhook vào máy chủ', 'App gọi POST /api/payments/sepay/check/{id} vài giây 1 lần, máy chủ hỏi SePay bằng API Token', 'Nhân viên mở app ngân hàng xem', 'Firebase tự báo'], 1, 'Máy chủ tự hỏi SePay nên không cần địa chỉ Internet công khai, chạy được cả ở localhost.'],
   ['Xóa bàn thành công trả mã nào?', ['200 kèm bàn đã xóa', '201', '204 No Content', '410'], 2, 'CrudController.delete trả ResponseEntity.noContent().'],
-  ['Lớp nào đổi ApiException thành JSON lỗi?', ['JwtAuthFilter', 'GlobalExceptionHandler (@RestControllerAdvice)', 'OrderRepository', 'ApiFlowTest'], 1, 'Mọi lỗi đi về 1 chỗ, trả cùng 1 dạng JSON.'],
+  ['Lớp nào đổi ApiException thành JSON lỗi?', ['JwtAuthFilter', 'GlobalExceptionHandler (@RestControllerAdvice)', 'OrderRepository', 'SePayService'], 1, 'Mọi lỗi đi về 1 chỗ, trả cùng 1 dạng JSON.'],
 ];
 let qi = 0, answers = [];
 function renderQuiz() {

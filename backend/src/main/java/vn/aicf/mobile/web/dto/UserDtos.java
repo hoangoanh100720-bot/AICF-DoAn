@@ -33,7 +33,7 @@ public final class UserDtos {
 
     public record UpdateProfileRequest(
             @NotBlank(message = "không được để trống") @Size(max = 100) String fullName,
-            @Email(message = "không đúng định dạng email") String email,
+            @NotBlank(message = "không được để trống") @Email(message = "không đúng định dạng email") String email,
             @Size(max = 20) String phone) {
     }
 
@@ -52,8 +52,9 @@ public final class UserDtos {
             @Schema(example = "Nguyễn Thị Lan")
             @NotBlank(message = "không được để trống") @Size(max = 100) String fullName,
 
-            @Schema(description = "Trùng email tài khoản Google thì người này đăng nhập Google được")
-            @Email(message = "không đúng định dạng email") String email,
+            @Schema(example = "lan.nguyen@gmail.com",
+                    description = "Bắt buộc: quên mật khẩu thì mật khẩu mới gửi về email này; đăng nhập bằng email hoặc Google được")
+            @NotBlank(message = "không được để trống") @Email(message = "không đúng định dạng email") String email,
 
             @Size(max = 20) String phone,
 
@@ -63,9 +64,14 @@ public final class UserDtos {
 
     public record AdminUpdateRequest(
             @NotBlank(message = "không được để trống") @Size(max = 100) String fullName,
+            @NotBlank(message = "không được để trống") @Email(message = "không đúng định dạng email") String email,
             @Size(max = 20) String phone,
             @NotNull(message = "chọn vai trò") Role role,
             boolean active,
             @Schema(description = "Để trống = giữ nguyên mật khẩu") @Size(max = 100) String newPassword) {
+    }
+
+    public record PasswordView(@Schema(description = "Mật khẩu hiện tại; null = tài khoản tạo trước khi có chức năng này, hãy cấp lại mật khẩu")
+                               String password) {
     }
 }

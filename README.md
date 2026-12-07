@@ -4,18 +4,15 @@ App di động **dành cho chủ quán cà phê** mua về dùng trong quán: nh
 
 Phát triển lại từ dự án **AICF** (bản 2.0, lấy từ GitHub `NhatT4n21/AICF`), gói gọn cho đồ án:
 
-- **Giao diện giữ nguyên design và trải nghiệm của app nhân viên AICF** (`web-customer/nhan-vien.html`): bảng màu "cà phê rang", phông Be Vietnam Pro, thanh trên + thanh điều hướng dưới theo vai trò, mọi thao tác trong hộp thoại kéo lên, sơ đồ bàn theo khu vực, màn chọn món lưới ảnh, màn Pha chế 3 cột, thanh toán tiền mặt có tiền thối, Tổng quan dạng KPI, Trợ lý AI dạng bong bóng chat. CSS `style.css` + `staff.css` chép từ AICF.
-- **Frontend** (`frontend/`): HTML/CSS/JavaScript thuần (ES Modules, không cần build), chạy được:
-  - **PWA**: mở trên trình duyệt điện thoại → "Thêm vào màn hình chính", chạy toàn màn hình.
-  - **App Android** đóng gói bằng **Capacitor** (`frontend/android`), lưu dữ liệu cục bộ bằng **SQLite**.
-- **Backend** (`backend/`): **REST API Spring Boot 3 (Java 21)** dùng chung cho mọi thiết bị trong quán – **71 API, 13 nhóm**, CSDL **SQLite**, xác thực **JWT**, **Google Firebase** (đăng ký / đăng nhập / quên mật khẩu bằng email, đăng nhập Google, thông báo đẩy FCM), **Trợ lý AI** dùng lại từ AICF (Gemini, có chế độ cơ bản khi không có khóa API).
+- **App Android Native** (`frontend/android`): viết bằng **Java + Android SDK** (Activity, RecyclerView, Material Components), không dùng WebView. Gọi REST API bằng **Retrofit**, lưu phiên đăng nhập bằng **SharedPreferences**, phiếu gọi món nháp bằng **SQLite** (`SQLiteOpenHelper`), nhận **thông báo đẩy FCM**, rung máy khi có bill mới, chọn ảnh món từ thư viện ảnh, vẽ mã **VietQR** ngay trên máy bằng ZXing.
+- **Backend** (`backend/`): **REST API Spring Boot 3 (Java 21)** dùng chung cho mọi thiết bị trong quán – **102 API, 17 nhóm**, CSDL **SQLite**, xác thực **JWT**, **Google Firebase** (đăng nhập Google, thông báo đẩy FCM), quên mật khẩu gửi email qua **Gmail của quán**, **Trợ lý AI** dùng lại từ AICF (Gemini, có chế độ cơ bản khi không có khóa API).
 
 ```
 AICF-DoAn/
 ├── backend/                     Spring Boot REST API
 │   ├── src/main/java/vn/aicf/mobile/
 │   │   ├── common/              phần dùng lại: CrudService, CrudController, BaseEntity, xử lý lỗi
-│   │   ├── config/              bảo mật JWT + phân quyền 3 vai trò, CORS, Swagger, tài khoản ban đầu, phục vụ PWA
+│   │   ├── config/              bảo mật JWT + phân quyền theo vai trò, CORS, Swagger, tài khoản ban đầu
 │   │   ├── domain/              Entity (ánh xạ bảng SQLite), Role, OrderStatus (luật chuyển trạng thái)
 │   │   ├── repository/          truy vấn Spring Data JPA
 │   │   ├── service/             nghiệp vụ (bán hàng, thống kê, thông báo, tài khoản…)
@@ -30,27 +27,28 @@ AICF-DoAn/
 │   │       V3__tuy_chon_mon_topping.sql  size / topping (product_options, order_item_options)
 │   │       afterMigrate__du_lieu_mau.sql dữ liệu mẫu (thực đơn, bàn, kho, size / topping)
 │   └── run.cmd
-├── frontend/
-│   ├── www/                     giao diện app (PWA)
-│   │   ├── index.html, manifest.webmanifest, sw.js (service worker)
-│   │   ├── css/                 style.css + staff.css (design AICF), app.css (phần riêng)
-│   │   ├── fonts/               Be Vietnam Pro (đóng gói sẵn, giấy phép OFL)
-│   │   └── js/
-│   │       ├── core/            HTTP client, router, store, DOM, định dạng
-│   │       ├── data/            repository REST, SQLite cục bộ, phiên đăng nhập, phiếu gọi món nháp
-│   │       ├── firebase/        cấu hình, đăng ký / đăng nhập / quên mật khẩu (Firebase Auth), thông báo đẩy
-│   │       ├── ui/              component dùng chung (sheet, form tự sinh…), trang CRUD tổng quát
-│   │       └── pages/           từng màn hình + hộp thoại bill / chọn món / thanh toán
-│   ├── android/                 dự án Android (Capacitor) – MỞ THƯ MỤC NÀY bằng Android Studio
-│   │   └── capacitor-libs/      thư viện Capacitor chép sẵn (không cần npm install)
-│   ├── capacitor.config.json
-│   └── package.json
+├── frontend/android/            APP ANDROID NATIVE – MỞ THƯ MỤC NÀY bằng Android Studio
+│   └── app/src/main/java/vn/aicf/mobile/
+│       ├── model/               dữ liệu nhận / gửi (≈ Entity, DTO bên Spring): Account, Menu, Orders, Stock, Hr, Cash, Shop
+│       ├── api/                 gọi REST API bằng Retrofit (≈ Controller bên Spring): AuthApi, MenuApi, OrderApi… + ApiClient
+│       ├── db/                  lưu trên máy: Session (SharedPreferences), CartDb (SQLite phiếu gọi món nháp)
+│       └── ui/                  màn hình (Activity), chia theo khối giống backend:
+│           ├── common/          khung dùng chung: BaseActivity, FormDialog, Row + RowAdapter, Ui, Fmt
+│           ├── auth/            đăng nhập, tạo chủ quán, tài khoản, nhân viên, phân quyền
+│           ├── order/           sơ đồ bàn, bill, chọn món, pha chế, đơn hàng
+│           ├── payment/         thu tiền (tiền mặt / VietQR)
+│           ├── menu/            thực đơn, topping, danh mục, bàn (+ ảnh món)
+│           ├── inventory/       kho nguyên liệu, công thức, kiểm kho
+│           ├── shift/           ca & két
+│           ├── hr/              chấm công, lịch ca & đơn từ
+│           ├── report/          tổng quan, trợ lý AI
+│           └── system/          thông báo, cài đặt quán, nhận thông báo đẩy (PushService)
 └── docs/
     ├── Phan-cong-nhiem-vu.docx  phân công 5 thành viên theo nhóm REST API, file code từng người
     ├── Huong-dan-REST-API-Spring.docx  hướng dẫn đọc / viết REST API bằng Spring Boot
     ├── flows.md                 sơ đồ luồng hoạt động các chức năng (Mermaid)
     ├── database.md              mô tả cơ sở dữ liệu (ERD, từng bảng)
-    ├── api.md                   danh sách 71 REST API + ví dụ
+    ├── api.md                   danh sách 102 REST API + ví dụ
     └── Huong-dan-SePay.md       nối SePay: mã QR thanh toán + tự xác nhận khi tiền về (từng bước)
 ```
 
@@ -69,11 +67,12 @@ Lần đầu Maven tải thư viện mất 1–3 phút. Khi thấy `Started Mobi
 
 | Mở | Để làm gì |
 |---|---|
-| <http://localhost:8090> | **App (PWA)**. Trên Chrome máy tính: F12 → bật chế độ điện thoại (Ctrl+Shift+M) cho giống app |
 | <http://localhost:8090/swagger-ui.html> | **Tài liệu REST API** tự sinh, gọi thử từng API (bấm *Authorize*, dán token) |
 | `backend/data/aicf-ban-hang.db` | **File SQLite** – mở bằng [DB Browser for SQLite](https://sqlitebrowser.org/) để xem bảng |
 
-Tài khoản ban đầu (tạo tự động lần đầu chạy; gõ tên đăng nhập + mật khẩu ở màn Đăng nhập, bấm biểu tượng con mắt để xem mật khẩu đang gõ):
+**Tài khoản ban đầu.** CSDL mới chưa có tài khoản nào: mở app Android (mục 2) → màn Đăng nhập có nút **Tạo tài khoản chủ quán** (chỉ hiện khi quán chưa có chủ quán, chỉ tạo được 1 lần) → điền họ tên, tên đăng nhập, email, mật khẩu → vào app với vai trò Chủ quán. Sau đó chủ quán tạo tài khoản cho từng người ở **Thêm → Nhân viên** (email **bắt buộc**), và xem lại được mật khẩu của từng người ở đó. Đăng nhập bằng **tên đăng nhập hoặc email** + mật khẩu.
+
+Muốn có sẵn tài khoản mẫu để trình diễn: `set APP_SEED_DEMO=true` rồi chạy `run.cmd` (CSDL đã có tài khoản thì không tạo trùng):
 
 | Tên đăng nhập | Mật khẩu | Vai trò | Vào app thấy |
 |---|---|---|---|
@@ -81,9 +80,9 @@ Tài khoản ban đầu (tạo tự động lần đầu chạy; gõ tên đăng
 | `quanly` | `quanly123` | Quản lý | Tổng quan, Bàn, Pha chế, Đơn hàng · Thêm: Trợ lý AI, Thực đơn & bàn, Nhân viên (chỉ tài khoản nhân viên) |
 | `nhanvien` | `nhanvien123` | Nhân viên bán hàng | Bàn, Pha chế, Đơn hàng, Trợ lý AI, Tôi |
 
-`APP_SEED_DEMO=false`: lần đầu chỉ tạo tài khoản chủ quán `chu / chu123`, chủ quán tự tạo tài khoản cho nhân viên ở mục **Nhân viên**. Nhớ đổi mật khẩu khi dùng thật.
+Tài khoản mẫu chưa có email: muốn dùng *Quên mật khẩu* thì chủ quán thêm email cho từng người ở mục **Nhân viên**.
 
-**Dùng trên điện thoại thật (PWA):** điện thoại và máy tính cùng Wi-Fi → mở `http://<IP máy tính>:8090`.
+**Điện thoại thật:** điện thoại và máy tính cùng Wi-Fi → ở màn Đăng nhập bấm *Máy chủ* → nhập `http://<IP máy tính>:8090`.
 
 > **Đã chạy bản cũ (có phần khách)?** Bản này dùng CSDL mới `aicf-ban-hang.db` (cấu trúc bảng đơn hàng khác). Tắt máy chủ cũ rồi chạy lại `run.cmd`; file cũ `aicf-mobile.db` không còn dùng, xóa được.
 >
@@ -91,76 +90,75 @@ Tài khoản ban đầu (tạo tự động lần đầu chạy; gõ tên đăng
 
 ### Kịch bản demo gợi ý
 1. Đăng nhập **nhanvien** → *Bàn*: sơ đồ bàn theo khu vực. Chạm **Bàn 03** → màn chọn món mở ngay: tìm "latte", lọc nhóm, chạm món để thêm (góc ảnh hiện ×2).
-2. **Tắt hẳn app rồi mở lại, chạm lại Bàn 03: các món chọn dở vẫn còn** (phiếu nháp trong SQLite / LocalDb).
+2. **Tắt hẳn app rồi mở lại, chạm lại Bàn 03: các món chọn dở vẫn còn** (phiếu nháp trong SQLite, `db/CartDb.java`).
 3. Chạm **Trà sữa trân châu** → hộp chọn **Size** (chọn 1, Size M chọn sẵn) + **Topping** → chọn Size L + Trân châu → nút ghi "51.000đ" (đã cộng giá topping). *Xem món đã chọn* → ghi chú "ít đá" → *Gửi pha chế* → bill Bàn 03 (Chờ pha) ghi rõ "Size L, Trân châu đường đen", ô bàn chuyển cam.
-4. Mở cửa sổ ẩn danh (hoặc điện thoại thứ 2) đăng nhập **quanly** → chuông có thông báo "Đơn mới · Bàn 03".
-5. *Pha chế* → *Bắt đầu* → *Xong* → sơ đồ bàn báo đỏ "Đồ đã xong · mang ra" → chạm bàn → *Đã mang ra*.
+4. Máy ảo / điện thoại thứ 2 đăng nhập **quanly** → chuông có thông báo "Đơn mới · Bàn 03".
+5. *Pha chế* (có bill mới thì máy rung) → *Bắt đầu* → *Xong* → sơ đồ bàn báo đỏ "Đồ đã xong · mang ra" → chạm bàn → *Đã mang ra*.
 6. *Thu tiền* → Tiền mặt → bấm "200.000" → app hiện **tiền thối** → *Xác nhận* → bàn trống lại.
 7. *Trợ lý AI*: nhân viên hỏi "Còn bàn trống không?", quản lý hỏi "Doanh thu hôm nay?" (nhân viên hỏi thì bị từ chối).
-8. **quanly** → *Tổng quan* (doanh thu tách tiền mặt / chuyển khoản, biểu đồ 7 ngày, món bán chạy) → *Thực đơn & bàn* thêm món / bàn, thẻ **Topping** thêm size / topping → *Nhân viên* tạo tài khoản mới.
+8. **quanly** → *Tổng quan* (doanh thu tách tiền mặt / chuyển khoản, biểu đồ 7 ngày, món bán chạy) → *Thực đơn & bàn* thêm món / bàn (sửa món → **Chọn ảnh từ máy** → Lưu là ảnh hiện ngay), thẻ **Topping** thêm size / topping → *Nhân viên* tạo tài khoản mới.
 9. **chu** → *Cài đặt quán & AI*: sửa giờ mở cửa (nhãn "Đang mở cửa" trên thanh trên đổi theo), nhập khóa API AI.
 
 ---
 
 ## 2. App Android – mở bằng Android Studio
 
-**Toàn bộ đồ án (app Android + giao diện + backend Spring) mở và chạy trong 1 cửa sổ Android Studio**, không cần VS Code, Node.js hay cài Maven:
+**Toàn bộ đồ án (app Android + backend Spring) mở và chạy trong 1 cửa sổ Android Studio**, không cần cài Maven:
 
 1. Android Studio → **File → Open** → chọn thư mục **`frontend/android`** (không phải thư mục gốc `AICF-DoAn`) → *Trust Project*.
 2. Chờ **Gradle Sync** xong (thanh dưới cùng hết chạy). Lần đầu tải thư viện Android + Spring mất 5–10 phút, cần Internet.
-3. **Chạy máy chủ:** ô chọn cấu hình cạnh nút Run ▶ (đang ghi `app`) → chọn **`1. Chạy Backend (Spring Boot)`** → bấm **Run ▶**. Cửa sổ *Run* hiện log; thấy `Started MobileBackendApplication` là xong (Swagger: <http://localhost:8090/swagger-ui.html>). Nút Run của cấu hình này **cứ chạy mãi** là đúng (máy chủ đang mở).
-4. **Chạy app:** đổi ô cấu hình về **`app`** → chọn máy ảo / điện thoại thật → **Run ▶**.
-
-Đăng nhập bằng `nhanvien / nhanvien123` (hoặc `chu / chu123`, `quanly / quanly123`).
-
-**Cây thư mục khi thầy kiểm tra code** (cả 3 module đều bấm mở được ở chế độ xem mặc định *Android*; code của `web` nằm trong mục `resources`. Muốn thấy đúng cây thư mục thật trên đĩa thì chọn chế độ xem **Project**):
+3. Ô cấu hình cạnh nút Run ▶ ghi **`app`**, ô thiết bị chọn máy ảo → bấm **Run ▶** **1 lần**. Gradle tự bật backend nếu chưa chạy (cửa sổ thu nhỏ **AICF Backend 8090** trên thanh tác vụ, Swagger: <http://localhost:8090/swagger-ui.html>), rồi cài và mở app trên máy ảo. Đóng Android Studio thì backend vẫn chạy; muốn tắt backend thì đóng cửa sổ **AICF Backend 8090**.
 
 | Module | Thư mục thật | Có gì |
 |---|---|---|
-| `app` | `frontend/android/app` | Vỏ Android: `MainActivity.java`, `AndroidManifest.xml` |
-| `web` | `frontend/www` | **Giao diện app**: `index.html`, `css/`, `js/pages/` (từng màn hình), `js/data/` (gọi REST API, SQLite) |
-| `backend` | `backend` | **REST API Spring Boot**: `src/main/java/vn/aicf/mobile/` (controller, service, entity…), `src/main/resources/application.yml`, `db/migration/*.sql` |
+| `app` | `frontend/android/app` | **App Android Native**: `src/main/java/vn/aicf/mobile/` (model, api, db, ui), `res/layout/`, `AndroidManifest.xml` |
+| `backend` | `backend` | **REST API Spring Boot**: controller, service, entity…, `application.yml`, `db/migration/*.sql` |
 
-- Sửa code `web` hoặc `backend` trong Android Studio là sửa thẳng file gốc. Sửa backend → bấm Stop ■ rồi Run lại `1. Chạy Backend`; sửa giao diện → Run lại `app`.
-- Backend trong Android Studio build bằng Gradle (`backend/build-android-studio.gradle`, khai báo trong `frontend/android/settings.gradle`); ngoài Android Studio vẫn dùng Maven `run.cmd` như cũ. **Chỉ chạy 1 trong 2** (cổng 8090), cả 2 dùng chung CSDL `backend/data/aicf-ban-hang.db`.
-- Code backend báo đỏ ở `getXxx()` / `@Getter`: *Settings → Plugins* → bật **Lombok** (code vẫn build được, chỉ là trình soạn thảo chưa hiểu Lombok).
+- Backend trong Android Studio build bằng Gradle (`backend/build-android-studio.gradle`, khai báo trong `frontend/android/settings.gradle`); ngoài Android Studio vẫn dùng Maven `run.cmd`. Đang chạy `run.cmd` thì bấm Run ▶ app không bật thêm backend (đã có ở cổng 8090); cả 2 dùng chung CSDL `backend/data/aicf-ban-hang.db`.
+- Code backend báo đỏ ở `getXxx()` / `@Getter`: *Settings → Plugins* → bật **Lombok**.
+
+### App được viết thế nào (3 tầng, đọc theo thứ tự)
+
+| Tầng | Thư mục | Giống bên Spring | Ví dụ |
+|---|---|---|---|
+| Dữ liệu | `model/` | Entity / DTO | `Orders.Order` có `id`, `code`, `items`, `totalAmount`… đúng tên trường JSON máy chủ trả |
+| Gọi API | `api/` | Controller (cùng đường dẫn) | `OrderApi`: `@POST("api/orders") create(...)`, `@GET("api/orders/active") active()` |
+| Lưu trên máy | `db/` | Repository | `CartDb`: bảng SQLite `cart_items`, `drafts`; `Session`: token + người đang đăng nhập |
+| Màn hình | `ui/<khối>/` | (Service nằm ở máy chủ) | `TablesActivity` → `BillActivity` → `PickerActivity` → `PaymentActivity` |
+
+Khung dùng chung để mỗi màn hình ngắn và giống nhau:
+- `BaseActivity`: thanh tiêu đề có nút quay lại, kéo xuống để tải lại, `call(api, xong)` gọi API rồi cập nhật màn hình (lỗi máy chủ hiện trong hộp thoại), `every(5000)` tự tải lại định kỳ (sơ đồ bàn, pha chế).
+- `FormDialog`: hộp nhập liệu dựng bằng code `.text(..).number(..).toggle(..).show("Lưu", gọi API, xong)`; lỗi từ máy chủ hiện ngay trong hộp, chỉ đóng khi lưu thành công.
+- `Row` + `RowAdapter`: 1 dòng danh sách viết kiểu `row.title(..).sub(..).pill(..).click(..)` cho mọi RecyclerView.
 
 | Cần biết | |
 |---|---|
-| **Sửa giao diện** | Sửa code trong `frontend/www/` rồi bấm Run lại: mỗi lần build, Gradle tự chép `frontend/www` vào `app/src/main/assets/public` (task `copyWebAssets` trong `app/build.gradle`) |
-| **Code Android (Java)** | `frontend/android/app/src/main/java/vn/aicf/mobile/MainActivity.java`, `AndroidManifest.xml`, `res/` |
-| **Thư viện Capacitor** | chép sẵn trong `frontend/android/capacitor-libs/` (lõi + 3 plugin). Chỉ khi nâng cấp / thêm plugin mới cần `cd frontend` → `npm install` → `npm run sync` |
-| **Phiên bản** | Gradle 9.5.0, Android Gradle Plugin 8.13, compileSdk 36, minSdk 24 (Android 7.0). Dùng được JDK có sẵn trong Android Studio (JDK 21–25) |
-| **File APK** | `frontend/android/app/build/outputs/apk/debug/app-debug.apk` (hoặc dòng lệnh: `cd frontend/android` → `gradlew.bat assembleDebug`) |
+| **Tính năng thiết bị** | SQLite (`db/CartDb`), thông báo đẩy FCM (`ui/system/PushService`, xin quyền thông báo Android 13+), rung (`KitchenActivity`), chọn ảnh từ máy + thu nhỏ 1024px (`ManageActivity`), mã VietQR vẽ bằng ZXing (`PaymentActivity`) |
+| **Phiên bản** | Gradle 9.5, Android Gradle Plugin 9.3, compileSdk 36, targetSdk 34, minSdk 28 (Android 9), Java 17. Thư viện: Material Components, RecyclerView, Retrofit + Gson, Glide, ZXing, Firebase Messaging |
+| **File APK** | `frontend/android/app/build/outputs/apk/debug/app-debug.apk` (dòng lệnh: `cd frontend/android` → `gradlew.bat assembleDebug`) |
 
-- **Địa chỉ máy chủ:** app trên máy ảo mặc định gọi `http://10.0.2.2:8090` (= máy tính chạy máy ảo). Điện thoại thật: ở màn Đăng nhập bấm *Địa chỉ máy chủ* → nhập `http://<IP máy tính>:8090` → *Kiểm tra & lưu* (điện thoại và máy tính cùng Wi-Fi).
-- **SQLite trên điện thoại:** plugin `@capacitor-community/sqlite`, CSDL `aicf_local` gồm 3 bảng `kv`, `cart_items` (phiếu gọi món nháp), `cached_products` (xem `frontend/www/js/data/local-db.js`). Trên trình duyệt (PWA) không có SQLite nên dùng localStorage với cùng giao diện hàm.
-- Plugin dùng: `@capacitor-community/sqlite`, `@capacitor/push-notifications`, `@capacitor/app` (nút Back cứng: đóng hộp thoại đang mở trước, rồi mới lùi màn).
-- **Thông báo đẩy trên Android** dùng `frontend/android/app/google-services.json` (dự án Firebase `aicf-coffee-mobile`, đã có trên Git) và `NATIVE_PUSH_ENABLED = true` trong `firebase-config.js`.
+- **Địa chỉ máy chủ:** app trên máy ảo mặc định gọi `http://10.0.2.2:8090` (= máy tính chạy máy ảo). Chạy trên điện thoại thật: đổi hằng `SERVER` trong `db/Session.java` thành `http://<IP máy tính>:8090` (điện thoại và máy tính cùng Wi-Fi) rồi build lại.
+- **Thông báo đẩy** dùng `frontend/android/app/google-services.json` (dự án Firebase `aicf-coffee-mobile`, đã có trên Git). Không có file này app vẫn chạy, chỉ không có thông báo đẩy.
 
 ---
 
-## 3. Google Firebase
+## 3. Tài khoản, quên mật khẩu & Google Firebase
 
-Dự án Firebase: **`aicf-coffee-mobile`** (đã kết nối sẵn: cấu hình web trong `frontend/www/js/firebase/firebase-config.js`, app Android `frontend/android/app/google-services.json`, backend `backend/data/firebase-service-account.json`).
-
-| Chức năng (yêu cầu đề) | Màn hình | Firebase | Code |
+| Chức năng | Màn hình | Cách làm | Code |
 |---|---|---|---|
-| **1. Đăng ký tài khoản** | Đăng nhập → *Đăng ký*: họ tên, email, SĐT, mật khẩu, nhập lại | `createUserWithEmailAndPassword` → ID token → `POST /api/auth/register` (backend kiểm tra token bằng Firebase Admin SDK, tạo tài khoản Nhân viên) | `js/pages/register.js`, `js/firebase/firebase.js`, `AuthService.register` |
-| **2. Đăng nhập** | Ô *Email hoặc tên đăng nhập* + mật khẩu (có "@" → Firebase) | `signInWithEmailAndPassword` → ID token → `POST /api/auth/firebase` → JWT | `js/pages/login.js`, `AuthService.loginWithFirebase` |
-| **3. Quên mật khẩu gửi email** | Đăng nhập → *Quên mật khẩu?* → nhập email | `sendPasswordResetEmail`: Firebase gửi email (tiếng Việt) có liên kết đặt mật khẩu mới | `forgotSheet()` trong `js/pages/login.js` |
-| Đăng nhập Google | Nút *Đăng nhập bằng Google* (chỉ trên trình duyệt – WebView Android chặn cửa sổ Google) | `signInWithPopup` | `googleSignIn()` |
-| Thông báo đẩy (FCM) | Đơn mới / pha xong / đơn hủy | Backend gửi bằng Admin SDK (`PushSender`), app nhận qua service worker (PWA) hoặc plugin Push (Android) | `js/firebase/push.js` |
+| **1. Tạo tài khoản chủ quán** | Đăng nhập → *Tạo tài khoản chủ quán* (chỉ hiện khi quán chưa có chủ quán) | `POST /api/auth/register`: người đầu tiên thành Chủ quán; đã có chủ quán → 403 | `ui/auth/RegisterActivity`, `AuthService.register` |
+| **2. Tài khoản nhân viên** | *Thêm → Nhân viên → Tạo tài khoản* (email bắt buộc) | `POST /api/users`; chủ quán bấm *Xem mật khẩu* → `GET /api/users/{id}/password` | `ui/auth/StaffActivity`, `UserService`, `PasswordVault` |
+| **3. Đăng nhập** | Ô *Tên đăng nhập hoặc email* + mật khẩu | `POST /api/auth/login` → JWT | `ui/auth/LoginActivity`, `AuthService.login` |
+| **4. Quên mật khẩu gửi email** | Đăng nhập → *Quên mật khẩu?* → tên đăng nhập hoặc email | `POST /api/auth/forgot-password`: máy chủ tạo mật khẩu mới, gửi về email của tài khoản qua Gmail của quán, báo chủ quán | `forgot()` trong `LoginActivity`, `AuthService.forgotPassword`, `MailService` |
+| Thông báo đẩy (FCM) | Đơn mới / pha xong / đơn hủy | Backend gửi bằng Firebase Admin SDK (`PushSender`), app nhận bằng `FirebaseMessagingService` và hiện thông báo; chạm vào mở màn Thông báo | `ui/system/PushService` |
 
-> **Bắt buộc bật 1 lần:** Firebase Console → dự án *aicf-coffee-mobile* → **Authentication → Sign-in method → Email/Password → Enable → Save**. Chưa bật thì đăng ký / đăng nhập email báo "Dự án Firebase chưa bật đăng nhập Email/Mật khẩu".
->
-> Email đặt lại mật khẩu đôi khi vào mục **Spam / Quảng cáo**. Tài khoản mẫu `chu`, `quanly`, `nhanvien` không có email nên vẫn đăng nhập bằng tên đăng nhập.
+**Chủ quán xem được mật khẩu:** đăng nhập vẫn so với bản băm BCrypt (`password_hash`); app lưu thêm 1 bản mã hóa AES-GCM (`password_enc`), khóa nằm trong file `backend/data/password.key` (không vào CSDL, không lên Git). Chỉ Chủ quán xem được. Tài khoản tạo trước bản này chưa có bản mã hóa: cấp lại mật khẩu 1 lần là xem được.
 
-Tài khoản tự đăng ký có vai trò **Nhân viên**; chủ quán / quản lý nhận thông báo "Tài khoản mới đăng ký" và khóa được ở mục *Nhân viên* nếu không phải người của quán. Nếu email đã được chủ quán gán sẵn cho 1 tài khoản (vd. quản lý), đăng ký bằng email đó chỉ liên kết với Firebase và giữ nguyên vai trò.
+**Cài Gmail gửi thư (1 lần):** bật *Xác minh 2 bước* cho Gmail của quán → <https://myaccount.google.com/apppasswords> tạo **Mật khẩu ứng dụng** (16 ký tự) → app: *Thêm → Cài đặt quán & AI → Email gửi thư* → nhập Gmail + mật khẩu ứng dụng → *Lưu* (máy chủ gửi thử 1 thư tới chính Gmail đó, gửi được mới lưu). Chưa cài thì nhân viên bấm *Quên mật khẩu* → app báo chủ quán để xem / cấp lại mật khẩu. Mỗi tài khoản 2 phút mới gửi lại được; thư đôi khi vào mục **Spam**.
 
-Dùng dự án Firebase khác: tạo dự án tại <https://console.firebase.google.com>, bật Email/Password (+ Google), chép cấu hình web vào `firebase-config.js`, tải `google-services.json` (package `vn.aicf.mobile`) vào `frontend/android/app/`, tải service account vào `backend/data/firebase-service-account.json`.
+Dự án Firebase: **`aicf-coffee-mobile`** (đã kết nối sẵn: app Android `frontend/android/app/google-services.json`, backend `backend/data/firebase-service-account.json`). Dùng dự án Firebase khác: tạo dự án tại <https://console.firebase.google.com>, tải `google-services.json` (package `vn.aicf.mobile`) vào `frontend/android/app/`, tải service account vào `backend/data/firebase-service-account.json`.
 
-> File service account là **bí mật** (đã có trong `.gitignore`). Cấu hình web và `google-services.json` là khóa công khai phía client, đưa vào app được.
+> File service account là **bí mật** (đã có trong `.gitignore`). `google-services.json` là khóa công khai phía client, đưa vào app được.
 
 ---
 
@@ -172,16 +170,25 @@ Dùng dự án Firebase khác: tạo dự án tại <https://console.firebase.go
 3. Khách quét bằng app ngân hàng bất kỳ hoặc ví MoMo / ZaloPay → xác nhận. Nhân viên thấy tiền về đúng số tiền / nội dung → bấm *Xác nhận đã thu*.
 4. **Đã nối SePay** (*Cài đặt quán & AI → Tự xác nhận chuyển khoản (SePay)*): không cần bước 3 – dưới mã QR hiện "Đang chờ tiền về…", tiền về đủ thì app **tự sang "Đã thu tiền"**, cả quán nhận thông báo. Chuyển thiếu → không ghi đã thu, báo chủ quán / quản lý. **Hướng dẫn từng bước: [docs/Huong-dan-SePay.md](docs/Huong-dan-SePay.md)**.
 
-Mã QR được tạo **ngay trên máy chủ** theo chuẩn VietQR của NAPAS (EMVCo, có mã kiểm tra CRC16) và vẽ bằng thư viện ZXing – không gọi dịch vụ ngoài, không cần Internet. Code: `backend/.../service/VietQrService.java`, `frontend/www/js/pages/payment.js`. SePay: `service/SePayService.java` (máy chủ hỏi SePay bằng API Token – chạy được ở localhost, không cần webhook), `web/SePayController.java`.
+Nội dung mã QR được tạo **trên máy chủ** theo chuẩn VietQR của NAPAS (EMVCo, có mã kiểm tra CRC16), app vẽ thành ảnh QR ngay trên điện thoại bằng thư viện ZXing – không gọi dịch vụ ngoài. Code: `backend/.../service/VietQrService.java`, `ui/payment/PaymentActivity.java`. SePay: `service/SePayService.java` (máy chủ hỏi SePay bằng API Token – chạy được ở localhost, không cần webhook), `web/SePayController.java`.
 
 **Kho nguyên liệu** (*Thêm → Kho nguyên liệu*, chủ quán / quản lý)
-- **Tồn kho**: 16 nguyên liệu mẫu, thanh mức còn lại, nhãn *Sắp hết* / *Hết*; chạm 1 nguyên liệu để **Nhập hàng**, **Kiểm kho** (nhập số đếm thực tế, ghi hao hụt), sửa, xem lịch sử.
+- **Tồn kho**: 16 nguyên liệu mẫu, thanh mức còn lại, nhãn *Sắp hết* / *Hết*; chạm 1 nguyên liệu để **Nhập hàng**, **Kiểm kho**, sửa, xem lịch sử.
+- **Kiểm kho** (máy ghi 36, đếm được 33 hoặc 38): **số đếm thực tế là đúng** → tồn kho đặt lại bằng số đếm, phần lệch ghi vào lịch sử dạng "Thiếu 3 cái (máy 36, đếm 33): lý do". App hiện ngay *Thiếu / Dư bao nhiêu (%)* khi gõ số, **bắt buộc chọn lý do** (thiếu: hao hụt khi pha, hư hỏng / hết hạn, dùng nhiều hơn công thức, đếm sai lần trước, mất; dư: nhập hàng chưa ghi, dùng ít hơn công thức, đếm sai lần trước, NCC tặng). Lệch từ 10% → hỏi đếm lại rồi mới lưu, chủ quán / quản lý nhận thông báo. Nên kiểm khi quầy không có món đang pha (món đang pha chưa trừ kho).
+- **Món hết nguyên liệu → "Đã hết"**: kho không đủ cho 1 phần theo công thức thì màn gọi món hiện món mờ, nhãn *Đã hết*, không chạm được; máy chủ cũng từ chối gọi món đó. Nhập hàng / kiểm kho đủ lại là món tự bán lại.
 - **Công thức**: 1 phần mỗi món dùng bao nhiêu nguyên liệu (vd 1 ly Cà phê sữa đá = 25 g cà phê bột + 30 ml sữa đặc).
 - **Tự trừ kho**: quầy pha chế bấm **Xong** → trừ nguyên liệu theo công thức × số lượng (mỗi món 1 lần).
 - **Báo sắp hết**: xuống dưới ngưỡng → chủ quán / quản lý nhận thông báo (trong app + thông báo đẩy); màn Tổng quan hiện cảnh báo.
 - **AI gợi ý nhập hàng**: từ lượng dùng 7 ngày qua → còn đủ mấy ngày, nên nhập bao nhiêu. Hỏi Trợ lý AI *"Nên nhập thêm nguyên liệu gì?"* cũng ra cùng số liệu (công cụ `get_inventory`).
 
-Code: `backend/.../service/InventoryService.java`, `web/IngredientController.java`, `web/RecipeController.java`, bảng `ingredients`, `recipe_items`, `stock_movements`; `frontend/www/js/pages/inventory.js`.
+Code: `backend/.../service/InventoryService.java`, `web/IngredientController.java`, `web/RecipeController.java`, bảng `ingredients`, `recipe_items`, `stock_movements`; `ui/inventory/InventoryActivity.java`.
+
+**Chấm công** (*Chấm công*, mọi người có quyền Chấm công)
+- **Vào ca**: có lịch ca hôm đó → app báo ngay *Vào đúng giờ* (trễ không quá 5 phút) hoặc *Vào trễ N phút*; không có lịch → *Không có lịch ca* (vẫn chấm được).
+- **Ra ca**: app hỏi lại trước khi ra (nói rõ về sớm bao nhiêu phút so với lịch), rồi báo *Ra đúng giờ* / *Về sớm N phút* và số giờ làm.
+- **Bấm nhầm Ra ca**: hiện nút **Vào ca lại** nếu hôm nay có ca trong lịch và chưa hết giờ ca. Khoảng thời gian đã ra không tính công, bảng công ghi *Vào lại N lần*, quản lý nhận thông báo. Không có lịch / đã hết giờ ca → không vào lại được, báo quản lý.
+
+Code: `backend/.../service/AttendanceService.java` (`checkIn`, `resume`), `ui/hr/AttendanceActivity.java`.
 
 **Size & topping** (theo cách AICF làm: tùy chọn món có giá)
 - Chủ quán / quản lý: *Thêm → Thực đơn & bàn → Topping*: nhóm (Size, Topping…), giá cộng thêm, **nhóm chỉ chọn 1** (Size M / L), áp cho 1 danh mục hoặc mọi món, nguyên liệu trừ kho cho 1 phần (vd trân châu 30 g), đang bán / ngừng bán. Có sẵn 8 tùy chọn mẫu.
@@ -190,7 +197,7 @@ Code: `backend/.../service/InventoryService.java`, `web/IngredientController.jav
 - **Hết topping**: ngừng bán, hoặc kho còn ít hơn 1 phần → hiện "Hết", không chọn được. Quầy bấm *Xong* → trừ kho cả công thức món và nguyên liệu của topping. Tùy chọn đã có trong đơn thì không xóa được (chỉ ngừng bán).
 - Trợ lý AI: hỏi *"Có topping gì?"* (công cụ `get_options`).
 
-Code: `backend/.../service/ProductOptionService.java`, `web/ProductOptionController.java`, bảng `product_options`, `order_item_options`; `frontend/www/js/pages/options.js` (hộp chọn), `picker.js`, `manage.js` (thẻ Topping).
+Code: `backend/.../service/ProductOptionService.java`, `web/ProductOptionController.java`, bảng `product_options`, `order_item_options`; `ui/order/PickerActivity.java` (hộp chọn size / topping), `ui/menu/ManageActivity.java` (thẻ Topping).
 
 ---
 
@@ -224,13 +231,14 @@ Controller (web)  →  Service  →  Repository  →  Entity  ⇄  SQLite
 | `Role.isManager()` + `SecurityConfig`: phân quyền 3 vai trò tập trung | toàn bộ API |
 | `NotificationService`: lưu hộp thư + đẩy FCM (`notifyTeam`, `notifyManagers`, `notifyUsers`) | mở bill, gọi thêm, pha xong, hủy đơn |
 
-### Frontend – các lớp
+### App Android – các lớp
 | Thư mục | Vai trò | Ví dụ tái sử dụng |
 |---|---|---|
-| `core/` | hạ tầng không phụ thuộc nghiệp vụ | `HttpClient` (gắn JWT, đổi lỗi), `Router` (route + phân quyền), `createStore` (Observer) |
-| `data/` | truy cập dữ liệu (Repository) | `createCrudRepository('categories')` cho mọi tài nguyên CRUD; `localDb` (Adapter: SQLite ↔ localStorage); `cart` (phiếu gọi món nháp) |
-| `ui/` | component dùng chung (cùng ngôn ngữ thiết kế AICF) | `sheet()` hộp thoại kéo lên; `formSheet()` form tự sinh từ cấu hình trường; `poll()` tự làm mới; **`crudPage()`** dựng cả màn quản lý từ 1 đoạn cấu hình (Món, Danh mục, Bàn) |
-| `pages/` | màn hình | `tables.js` sơ đồ bàn (State: mỗi trạng thái bàn 1 màu + dòng chữ), `bill.js`, `picker.js`, `payment.js` (Strategy: mỗi cách trả 1 đối tượng), `kitchen.js`, `dashboard.js`… |
+| `model/` | dữ liệu JSON ↔ đối tượng Java | mỗi khối 1 file, lớp con theo bảng: `Menu.Product`, `Menu.Option`, `Orders.Order`, `Orders.Item` |
+| `api/` | gọi REST API (Retrofit) | `ApiClient.send(call, xong, lỗi)`: gắn JWT, đổi lỗi máy chủ thành câu tiếng Việt, hết phiên → về màn Đăng nhập |
+| `db/` | lưu trên điện thoại | `CartDb` (SQLite) giữ phiếu gọi món nháp + mã chống gửi trùng `requestId`; `Session` (SharedPreferences) |
+| `ui/common/` | khung màn hình dùng chung | `BaseActivity` (tải lại, gọi API, tự làm mới), `FormDialog` (form dựng bằng code), `Row` / `RowAdapter` (1 kiểu dòng cho mọi danh sách) |
+| `ui/<khối>/` | màn hình theo khối | `TablesActivity` (mỗi trạng thái bàn 1 màu), `BillActivity`, `PickerActivity`, `PaymentActivity`, `KitchenActivity`, `DashboardActivity`… |
 
 ---
 
@@ -239,9 +247,8 @@ Controller (web)  →  Service  →  Repository  →  Entity  ⇄  SQLite
 | Phần | Công nghệ |
 |---|---|
 | Backend | Java 21, Spring Boot 3.5 (Web, Data JPA, Security, Validation), Hibernate + SQLite dialect, sqlite-jdbc, JJWT, Firebase Admin SDK 9, springdoc-openapi (Swagger), Lombok |
-| CSDL | SQLite (máy chủ: `aicf-ban-hang.db`; điện thoại: `aicf_local`) |
-| Frontend | HTML5, CSS (design AICF: biến màu, chế độ tối tự động, phông Be Vietnam Pro), JavaScript ES Modules, Service Worker, Web App Manifest, Firebase JS SDK 10 |
-| Di động | Capacitor 8 (Android), @capacitor-community/sqlite, @capacitor/push-notifications |
+| CSDL | SQLite (máy chủ: `aicf-ban-hang.db`; điện thoại: `aicf_local.db`) |
+| App Android | Java 17, Android SDK (Activity, RecyclerView, SQLiteOpenHelper, SharedPreferences), Material Components, Retrofit 2 + Gson, Glide, ZXing, Firebase Cloud Messaging |
 
 Tài liệu cho nhóm: [docs/Phan-cong-nhiem-vu.docx](docs/Phan-cong-nhiem-vu.docx) (phân công 5 thành viên) · [docs/Huong-dan-REST-API-Spring.docx](docs/Huong-dan-REST-API-Spring.docx) (hướng dẫn code REST API bằng Spring)
 

@@ -1,16 +1,14 @@
 package vn.aicf.mobile.config;
 
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.CacheControl;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 
-@Slf4j
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
 
@@ -22,20 +20,17 @@ public class WebConfig implements WebMvcConfigurer {
 
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
-        String dir = props.frontendDir();
-        if (dir == null || dir.isBlank() || !Files.isDirectory(Path.of(dir))) {
-            log.info("Không phục vụ giao diện PWA (không thấy thư mục '{}'). Chỉ chạy REST API.", dir);
-            return;
-        }
-        String location = Path.of(dir).toAbsolutePath().normalize().toUri().toString();
-        log.info("Phục vụ giao diện PWA từ {}", location);
-        registry.addResourceHandler("/**")
-                .addResourceLocations(location)
-                .setCacheControl(CacheControl.noCache());
+        // Ảnh món tải từ máy lên: tên file không bao giờ trùng (ProductService.uploadImage) nên cho lưu đệm lâu.
+        // Vị trí thư mục phải kết thúc bằng "/", không thì Spring bỏ mất phần "uploads" khi ghép đường dẫn.
+        String uploads = Path.of(props.dataDir(), "uploads").toAbsolutePath().normalize().toUri().toString();
+        registry.addResourceHandler("/uploads/**")
+                .addResourceLocations(uploads.endsWith("/") ? uploads : uploads + "/")
+                .setCacheControl(CacheControl.maxAge(Duration.ofDays(30)).cachePublic());
     }
 
+    // Giao diện là app Android native, máy chủ chỉ có REST API: mở địa chỉ gốc thì chuyển sang trang tài liệu API
     @Override
     public void addViewControllers(ViewControllerRegistry registry) {
-        registry.addViewController("/").setViewName("forward:/index.html");
+        registry.addRedirectViewController("/", "/swagger-ui.html");
     }
 }

@@ -28,21 +28,21 @@ Muốn chèn vào Word / PowerPoint: dán từng khối vào <https://mermaid.li
 
 ## 1. Kiến trúc tổng thể
 
-Một máy chủ Spring Boot (cổng 8090) vừa phục vụ giao diện PWA vừa cung cấp REST API dùng chung cho mọi thiết bị trong quán.
-App Android chứa sẵn bản sao giao diện, chỉ gọi REST API qua Wi-Fi của quán.
+Một máy chủ Spring Boot (cổng 8090) cung cấp REST API dùng chung cho mọi thiết bị trong quán.
+App Android native (Java) gọi REST API qua Wi-Fi của quán bằng Retrofit.
 
 ```mermaid
 flowchart TB
     subgraph DT["📱 ĐIỆN THOẠI / MÁY TÍNH BẢNG CỦA QUÁN (frontend)"]
         direction LR
-        APP["App AICF Coffee · Bán hàng<br/>PWA trên trình duyệt hoặc app Android (Capacitor)<br/>giao diện theo app nhân viên AICF"]
-        LDB[("Lưu trên máy<br/>SQLite aicf_local (Android)<br/>localStorage (PWA)<br/>phiên · phiếu gọi món nháp · thực đơn tạm")]
+        APP["App AICF Coffee<br/>Android native (Java)<br/>model · api (Retrofit) · db · ui"]
+        LDB[("Lưu trên máy<br/>SQLite aicf_local.db: phiếu gọi món nháp<br/>SharedPreferences: phiên đăng nhập")]
         APP --- LDB
     end
 
     subgraph SV["🖥️ MÁY CHỦ SPRING BOOT :8090 (backend)"]
         direction LR
-        WEB["Phục vụ giao diện PWA<br/>+ Swagger UI"]
+        WEB["Swagger UI<br/>tài liệu API"]
         API["REST API /api/** (67 API)<br/>Controller → Service → Repository"]
         DB[("SQLite<br/>aicf-ban-hang.db")]
         API --> DB
@@ -55,7 +55,6 @@ flowchart TB
         AI["Gemini<br/>Trợ lý AI"]
     end
 
-    APP -- "① tải giao diện (PWA)" --> WEB
     APP -- "② gọi API: HTTP + JSON + JWT" --> API
     APP -. "③ đăng nhập Google → ID token" .-> FA
     API -. "④ kiểm tra ID token" .-> FA
@@ -68,7 +67,7 @@ flowchart TB
 
 ## 2. Điều hướng màn hình theo vai trò
 
-**2a. Mỗi vai trò thấy gì.** Bố cục giống app nhân viên AICF: 4 màn đầu nằm trên thanh dưới, phần còn lại vào mục "Thêm".
+**2a. Mỗi vai trò thấy gì.** Màn chính (`MainActivity`) là lưới ô chức năng; mỗi ô gắn 1 quyền, người dùng thiếu quyền thì ô bị ẩn. Quyền mặc định của 6 vai trò (chủ quán chỉnh được ở màn Phân quyền):
 
 ```mermaid
 flowchart TD
@@ -76,25 +75,26 @@ flowchart TD
     HAS -- "Chưa" --> L["🔐 Đăng nhập<br/>(tài khoản do chủ quán cấp)"]
     L -- "thành công" --> ROLE
     HAS -- "Rồi" --> ROLE{"Vai trò?"}
-    ROLE -- "STAFF" --> S["👷 NHÂN VIÊN BÁN HÀNG<br/>Trang đầu: Sơ đồ bàn<br/>Thanh dưới: Bàn · Pha chế · Đơn hàng · Trợ lý AI · Tôi"]
-    ROLE -- "MANAGER" --> M["🧑‍💼 QUẢN LÝ<br/>Trang đầu: Tổng quan<br/>Thanh dưới: Tổng quan · Bàn · Pha chế · Đơn hàng · Thêm<br/>Thêm: Trợ lý AI · Thực đơn & bàn · Nhân viên"]
-    ROLE -- "OWNER" --> O["👑 CHỦ QUÁN<br/>như Quản lý<br/>+ Cài đặt quán & AI, quản lý mọi tài khoản"]
+    ROLE -- "CASHIER" --> S["💵 THU NGÂN<br/>Bàn & gọi món · Pha chế · Đơn hàng<br/>Ca & két · Chấm công · Lịch ca & đơn · Trợ lý AI"]
+    ROLE -- "BARISTA / WAITER / DELIVERY" --> B["☕ PHA CHẾ / PHỤC VỤ / GIAO HÀNG<br/>Bàn & gọi món · Đơn hàng · Chấm công · Lịch ca & đơn · Trợ lý AI<br/>+ Pha chế (pha chế) · + Thu tiền (phục vụ)"]
+    ROLE -- "MANAGER" --> M["🧑‍💼 QUẢN LÝ<br/>như trên + Tổng quan · Thực đơn & bàn<br/>Kho nguyên liệu · Nhân viên · duyệt đơn, xếp ca, xem mọi ca"]
+    ROLE -- "ADMIN" --> O["👑 CHỦ QUÁN<br/>mọi ô + Phân quyền · Cài đặt quán<br/>(ngân hàng, SePay, Gmail, AI)"]
     S -. "Đăng xuất" .-> L
+    B -. "Đăng xuất" .-> L
     M -. "Đăng xuất" .-> L
     O -. "Đăng xuất" .-> L
 ```
 
-**2b. Router kiểm tra mỗi lần đổi màn** (`js/core/router.js`):
+**2b. Màn chính hiện ô chức năng theo quyền** (`ui/MainActivity.java`, `Session.can(...)`):
 
 ```mermaid
 flowchart LR
-    N(["Đổi màn hình<br/>vd #/dashboard"]) --> R1{"Có màn này?"}
-    R1 -- "Không" --> HOME["Về trang đầu<br/>theo vai trò"]
-    R1 -- "Có" --> R2{"Chưa đăng nhập?"}
-    R2 -- "Đúng" --> LOGIN["#/login"]
-    R2 -- "Không" --> R3{"Vai trò được phép?<br/>(vd /dashboard: OWNER, MANAGER)"}
-    R3 -- "Không" --> HOME
-    R3 -- "Có" --> OK["Đóng hộp thoại đang mở,<br/>tải code màn hình (import động) và vẽ"]
+    N(["Mở MainActivity"]) --> R2{"Có token<br/>trong Session?"}
+    R2 -- "Không" --> LOGIN["LoginActivity"]
+    R2 -- "Có" --> R3{"Mỗi ô chức năng:<br/>người dùng có quyền?<br/>(vd Tổng quan: STATS_VIEW)"}
+    R3 -- "Không" --> HIDE["Ẩn ô đó"]
+    R3 -- "Có" --> OK["Hiện ô → chạm mở Activity<br/>máy chủ vẫn kiểm tra quyền lần 2 (403)"]
+    OK -. "API trả 401 (hết phiên)" .-> LOGIN
 ```
 
 ---
@@ -106,7 +106,7 @@ Mọi API đi qua cùng một đường: bộ lọc JWT → luật quyền → C
 ```mermaid
 sequenceDiagram
     autonumber
-    participant App as App (HttpClient)
+    participant App as App (ApiClient / Retrofit)
     participant F as JwtAuthFilter
     participant SC as SecurityConfig<br/>(luật theo đường dẫn)
     participant C as Controller
@@ -120,12 +120,12 @@ sequenceDiagram
     F->>R: tìm người dùng theo id trong token
     R->>DB: SELECT * FROM users WHERE id = ?
     DB-->>F: người dùng (active?)
-    F->>SC: đặt người đang gọi + ROLE_STAFF / ROLE_MANAGER / ROLE_OWNER
+    F->>SC: đặt người đang gọi + ROLE_&lt;vai trò&gt; + các quyền PERM_… của vai trò
     alt Thiếu / sai token
         SC-->>App: 401 {"message": "Bạn cần đăng nhập..."}
-    else Không đủ vai trò (vd nhân viên xem doanh thu)
+    else Thiếu quyền PERM_STATS_VIEW (vd thu ngân xem doanh thu)
         SC-->>App: 403 {"message": "Bạn không có quyền..."}
-    else Hợp lệ (quản lý / chủ quán)
+    else Có quyền (mặc định quản lý / chủ quán)
         SC->>C: StatsController.dashboard()
         C->>S: statsService.dashboard(date)
         S->>R: revenueBetween(), topProducts()...
@@ -141,7 +141,7 @@ sequenceDiagram
 
 ## 4. Đăng nhập bằng mật khẩu
 
-Không có đăng ký tự do: chủ quán / quản lý tạo tài khoản ở màn Nhân viên (sơ đồ 14).
+Không có đăng ký tự do: chỉ người đầu tiên tạo được tài khoản **chủ quán** (`POST /api/auth/register`, khi quán chưa có chủ quán); sau đó chủ quán / quản lý tạo tài khoản ở màn Nhân viên (sơ đồ 14), **email bắt buộc**.
 
 ```mermaid
 sequenceDiagram
@@ -153,10 +153,10 @@ sequenceDiagram
     participant DB as SQLite (users)
     participant J as JwtService
 
-    U->>App: nhập tên + mật khẩu (con mắt: hiện / ẩn mật khẩu)
+    U->>App: nhập tên đăng nhập hoặc email + mật khẩu (con mắt: hiện / ẩn mật khẩu)
     App->>C: POST /api/auth/login {username, password}
     C->>S: login()
-    S->>DB: tìm theo username
+    S->>DB: có "@" → tìm theo email, không thì theo username
     S->>S: BCrypt.matches(mật khẩu, password_hash) (ngoài giao dịch)
     alt Sai tên hoặc sai mật khẩu
         S-->>App: 401 "Sai tên đăng nhập hoặc mật khẩu" (cùng 1 câu, không lộ tên nào tồn tại)
@@ -169,9 +169,41 @@ sequenceDiagram
     end
 ```
 
+### 4b. Quên mật khẩu (mật khẩu mới gửi về email, chủ quán vẫn biết)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as Nhân viên
+    participant App as Màn Đăng nhập
+    participant S as AuthService
+    participant M as MailService<br/>(Gmail SMTP của quán)
+    participant DB as SQLite (users)
+    actor O as Chủ quán
+
+    U->>App: Quên mật khẩu? → tên đăng nhập hoặc email
+    App->>S: POST /api/auth/forgot-password {login}
+    S->>DB: tìm tài khoản (đang mở, có email)
+    alt Chưa cài Gmail gửi thư
+        S-->>O: thông báo "Nhân viên quên mật khẩu" (chủ quán xem / cấp lại ở Nhân viên)
+        S-->>App: 409 "Đã báo chủ quán cấp lại mật khẩu"
+    else Vừa gửi chưa quá 2 phút
+        S-->>App: 409 "Mở hộp thư (cả Spam)"
+    else Gửi được
+        S->>S: tạo mật khẩu mới 8 ký tự (PasswordVault.newPassword)
+        S->>M: gửi email mật khẩu mới (NGOÀI giao dịch CSDL)
+        S->>DB: lưu BCrypt (password_hash) + bản mã hóa AES (password_enc)
+        S-->>O: thông báo "Nhân viên lấy lại mật khẩu"
+        S-->>App: {sentTo: "la***@gmail.com"}
+    end
+    O->>App: Nhân viên → chạm người đó → Xem mật khẩu (GET /api/users/{id}/password)
+```
+
 ---
 
 ## 5. Đăng nhập Google (Firebase Authentication)
+
+> API `POST /api/auth/firebase` có sẵn ở máy chủ (thử được trên Swagger). App Android native hiện chỉ đăng nhập bằng **tên đăng nhập / email + mật khẩu**; sơ đồ dưới đây là luồng khi gắn thêm nút Google (Firebase Auth SDK).
 
 Chỉ người đã được chủ quán cấp tài khoản (có nhập email Google) mới vào được.
 
@@ -179,14 +211,14 @@ Chỉ người đã được chủ quán cấp tài khoản (có nhập email Go
 sequenceDiagram
     autonumber
     actor U as Nhân viên
-    participant App as App (PWA)
+    participant App as App Android
     participant G as Firebase Auth<br/>(cửa sổ Google)
     participant API as AuthController<br/>POST /api/auth/firebase
     participant FS as FirebaseService<br/>(Admin SDK)
     participant DB as SQLite (users)
 
     U->>App: bấm "Đăng nhập bằng Google"
-    App->>G: signInWithPopup(GoogleAuthProvider)
+    App->>G: Firebase Auth SDK: đăng nhập Google
     G-->>App: Firebase ID token
     App->>API: {idToken}
     API->>FS: verifyIdToken(idToken)
@@ -236,7 +268,7 @@ flowchart TD
 ```mermaid
 sequenceDiagram
     autonumber
-    participant App as App (bill.js)
+    participant App as App (BillActivity)
     participant C as OrderController
     participant S as OrderService (@Transactional)
     participant DB as SQLite
@@ -321,11 +353,11 @@ stateDiagram-v2
 sequenceDiagram
     autonumber
     actor B as Pha chế
-    participant K as Màn Pha chế (kitchen.js)<br/>tự làm mới 5 giây
+    participant K as Màn Pha chế (KitchenActivity)<br/>tự làm mới 5 giây
     participant API as OrderController / OrderService
     participant N as NotificationService
     actor P as Nhân viên mở bill
-    participant T as Sơ đồ bàn (tables.js)
+    participant T as Sơ đồ bàn (TablesActivity)
 
     K->>API: GET /api/orders/active
     API-->>K: bill NEW / PREPARING / READY → 3 cột (bill chờ > 10 phút viền đỏ)<br/>thẻ chỉ liệt kê món cần làm (stage PENDING), món đã mang ra không hiện lại
@@ -345,13 +377,13 @@ sequenceDiagram
 
 ## 10. Thu tiền
 
-Mẫu **Strategy** ở app (`payment.js`): mỗi cách trả là 1 đối tượng tự vẽ phần nhập và tạo dữ liệu gửi đi.
+Màn Thanh toán (`PaymentActivity`): Tiền mặt (tính tiền thối) hoặc Chuyển khoản (vẽ mã VietQR bằng ZXing, hỏi SePay 4 giây 1 lần).
 
 ```mermaid
 sequenceDiagram
     autonumber
     actor P as Nhân viên
-    participant UI as Hộp Thanh toán (payment.js)
+    participant UI as Màn Thanh toán (PaymentActivity)
     participant API as OrderService.pay()
     participant DB as SQLite
 
@@ -377,30 +409,31 @@ sequenceDiagram
     autonumber
     actor U as Người dùng
     participant App as App
-    participant FB as Firebase (JS SDK /<br/>plugin Push Android)
+    participant FB as Firebase Messaging<br/>(PushService)
     participant API as Máy chủ
     participant DB as SQLite
     participant FCM as Firebase Cloud Messaging
 
     Note over U,FCM: ① Đăng ký thiết bị (1 lần, sau khi đăng nhập)
-    U->>App: Thêm / Tôi → "Bật thông báo đẩy"
-    App->>FB: xin quyền thông báo + lấy mã thiết bị
+    U->>App: đăng nhập xong, mở màn chính (MainActivity)
+    App->>FB: xin quyền POST_NOTIFICATIONS (Android 13+) + lấy mã thiết bị
     FB-->>App: FCM token
-    App->>API: POST /api/devices {token, platform: WEB | ANDROID}
+    App->>API: POST /api/devices {token, platform: ANDROID}
     API->>DB: lưu device_tokens (mã đã có thì chuyển sang người dùng hiện tại)
 
     Note over U,FCM: ② Khi có sự kiện: đơn mới / gọi thêm (cả quán), đồ đã xong (người mở bill), đơn hủy (chủ quán, quản lý)
     API->>DB: INSERT notifications (luôn lưu, kể cả chưa bật Firebase)
     API->>DB: lấy các mã thiết bị của người nhận
     API->>FCM: sendEachForMulticast (chạy nền)
-    FCM-->>App: thông báo hiện trên điện thoại / trình duyệt
+    FCM-->>App: thông báo hiện trên điện thoại (app đang mở thì PushService tự dựng thông báo)
     FCM-->>API: mã nào đã hết hiệu lực
     API->>DB: xóa các mã hết hiệu lực
 
-    Note over U,FCM: ③ Bấm vào thông báo (hoặc chuông trên thanh trên)
-    U->>App: bấm thông báo (data.orderId)
-    App->>App: mở #/history?order={orderId} → mở bill
+    Note over U,FCM: ③ Bấm vào thông báo (hoặc ô "Thông báo" ở màn chính)
+    U->>App: bấm thông báo → NotificationsActivity
+    U->>App: chạm 1 dòng (có orderId)
     App->>API: POST /api/notifications/{id}/read
+    App->>App: mở BillActivity của đơn đó
 
     Note over U,FCM: ④ Đăng xuất
     App->>API: DELETE /api/devices?token=... (không nhận thông báo của tài khoản cũ)
@@ -435,28 +468,28 @@ flowchart TD
 
 ## 13. Quản lý thực đơn & bàn (CRUD tổng quát)
 
-Món, Danh mục, Bàn dùng **chung một khung** ở cả hai phía: `crudPage()` + `createCrudRepository()` trên app, `CrudController` + `CrudService` trên máy chủ.
+Món, Danh mục, Bàn, Tùy chọn món dùng **chung một khung** ở máy chủ: `CrudController` + `CrudService`. Trên app là 1 màn `ManageActivity` (4 tab) + hộp nhập `FormDialog`.
 
 ```mermaid
 sequenceDiagram
     autonumber
     actor QL as Quản lý / Chủ quán
-    participant UI as crudPage() + formSheet()<br/>(form tự sinh từ cấu hình)
-    participant R as createCrudRepository('products')
+    participant UI as ManageActivity + FormDialog
+    participant R as MenuApi (Retrofit)
     participant C as CrudController<br/>(ProductController)
     participant S as CrudService<br/>(ProductService)
     participant DB as SQLite
 
-    QL->>UI: Thêm → Thực đơn & bàn → tab Món
-    UI->>R: list()
+    QL->>UI: màn chính → Thực đơn & bàn → tab Món
+    UI->>R: products()
     R->>C: GET /api/products
     C->>S: findAll()
     S->>DB: SELECT products JOIN categories (+ top bán chạy → bestSeller)
     DB-->>UI: danh sách thẻ có ảnh, nhãn "Bán chạy" / "Tạm hết"
     QL->>UI: "Thêm món" → điền form → Lưu
-    UI->>UI: kiểm tra required / min trên máy
-    UI->>R: create(data)
-    R->>C: POST /api/products (OWNER, MANAGER)
+    UI->>UI: FormDialog kiểm tra ô bắt buộc / số trên máy
+    UI->>R: createProduct(body)
+    R->>C: POST /api/products (quyền MENU_MANAGE)
     C->>S: create() — khung chung của lớp cha
     S->>S: validate() [lớp con: danh mục tồn tại? tên trùng?]
     S->>S: newEntity() + apply() [lớp con chép trường]
@@ -464,7 +497,8 @@ sequenceDiagram
     S-->>UI: 201 → "Đã thêm món" → tải lại danh sách
     QL->>UI: mở danh mục → "Xóa danh mục"
     UI->>QL: hộp xác nhận
-    UI->>C: DELETE /api/categories/{id}
+    UI->>R: deleteCategory(id)
+    R->>C: DELETE /api/categories/{id}
     C->>S: delete() → beforeDelete() [còn món? → 409]
     S-->>UI: 204 hoặc 409 "Danh mục còn 5 món..."
 ```
@@ -498,13 +532,13 @@ flowchart TD
 sequenceDiagram
     autonumber
     actor QL as Quản lý / Chủ quán
-    participant UI as Tổng quan (dashboard.js)
+    participant UI as Tổng quan (DashboardActivity)
     participant C as StatsController
     participant S as StatsService
     participant DB as SQLite
 
     QL->>UI: mở app (trang đầu) / chọn ngày
-    UI->>C: GET /api/stats/dashboard?date=YYYY-MM-DD (OWNER, MANAGER)
+    UI->>C: GET /api/stats/dashboard?date=YYYY-MM-DD (quyền STATS_VIEW)
     UI->>UI: song song GET /api/orders/active (bàn có khách, bill chờ pha / chưa thu)
     C->>S: dashboard(date)
     S->>DB: SUM(total_amount) bill đã thu tiền trong ngày (theo paid_at), tách tiền mặt
@@ -519,52 +553,37 @@ sequenceDiagram
 
 ---
 
-## 16. Phiếu gọi món nháp + mạng chập chờn (SQLite trên điện thoại)
+## 16. Phiếu gọi món nháp (SQLite trên điện thoại)
 
 ```mermaid
 flowchart TD
-    S(["Mở app"]) --> I["initLocalDb()"]
-    I --> N{"Đang chạy trong app Android<br/>và có plugin SQLite?"}
-    N -- "Có" --> SQ[("SQLite aicf_local<br/>kv · cart_items · cached_products")]
-    N -- "Không (PWA)" --> WS[("localStorage<br/>cùng các hàm kvGet, cartList...")]
-    SQ --> M
-    WS --> M
-    M["Chạm Bàn 03 → màn Chọn món: productRepo.menu()"] --> NET{"Gọi GET /api/products được?"}
-    NET -- "Được" --> OK["Hiện thực đơn mới<br/>+ lưu bản sao vào cached_products"]
-    NET -- "Mất mạng (lỗi status 0)" --> C{"Có bản sao?"}
-    C -- "Có" --> OLD["Hiện thực đơn đã lưu<br/>+ dải báo 'Đang mất mạng'"]
-    C -- "Không" --> ERR["Báo 'Mất kết nối' + thử lại"]
-    OK --> D{"Phiếu nháp trong máy<br/>cùng đích 'table:3'?"}
-    OLD --> D
-    D -- "Có" --> R["Khôi phục món đã chọn dở<br/>(app bị tắt / có khách gọi giữa chừng)"]
-    D -- "Không" --> NEW["Phiếu mới (bỏ phiếu của bàn khác)"]
-    R --> CART["Chạm món → ghi cart_items (không cần mạng)"]
+    M["Chạm Bàn 03 → PickerActivity<br/>GET /api/products + /api/product-options"] --> D{"CartDb: có dòng<br/>target = 'table:3'?"}
+    D -- "Có" --> R["Báo 'Còn N món chọn dở lần trước'<br/>(app bị tắt / có khách gọi giữa chừng)"]
+    D -- "Không" --> NEW["Phiếu trống"]
+    R --> CART["Chạm món → ghi cart_items (không cần mạng)<br/>sửa phiếu → bỏ request_id cũ"]
     NEW --> CART
-    CART --> SEND["Gửi pha chế: cần mạng<br/>(máy chủ tính giá thật) → xong thì xóa phiếu"]
-
-    subgraph PWA["PWA: service worker (sw.js)"]
-        W1["Tải giao diện: có mạng lấy bản mới + cập nhật cache,<br/>mất mạng dùng bản trong cache"]
-        W2["/api/**: luôn đi mạng"]
-    end
+    CART --> SEND["Gửi pha chế: POST /api/orders kèm requestId<br/>(máy chủ tính giá thật)"]
+    SEND -- "thành công" --> CLR["Xóa phiếu của bàn → về Bill"]
+    SEND -- "lỗi mạng" --> KEEP["Giữ phiếu; bấm gửi lại dùng cùng requestId<br/>→ máy chủ không thêm món 2 lần"]
 ```
 
 ---
 
 ## 17. Gọi món có size / topping
 
-Tùy chọn món có giá (bảng `product_options`), làm theo AICF. Hộp chọn ở `pages/options.js`, kiểm tra + tính giá ở `ProductOptionService.resolve()`.
+Tùy chọn món có giá (bảng `product_options`), làm theo AICF. Hộp chọn ở `PickerActivity.chooseOptions()`, kiểm tra + tính giá ở `ProductOptionService.resolve()`.
 
 ```mermaid
 sequenceDiagram
     autonumber
     actor NV as Nhân viên
-    participant P as Màn chọn món (picker.js)
-    participant O as Hộp chọn tùy chọn (options.js)
+    participant P as Màn chọn món (PickerActivity)
+    participant O as Hộp chọn tùy chọn (chooseOptions)
     participant API as OrderService + ProductOptionService
     participant DB as SQLite
     actor B as Pha chế
 
-    P->>API: GET /api/products + GET /api/product-options (lưu bản sao để dùng khi mất mạng)
+    P->>API: GET /api/products + GET /api/product-options 
     NV->>P: chạm "Trà sữa trân châu"
     P->>O: tùy chọn áp cho món (danh mục Trà & Trà sữa + tùy chọn chung mọi món)
     O-->>NV: Size (chọn 1, Size M chọn sẵn) · Topping (chọn nhiều) · tùy chọn soldOut hiện "Hết"

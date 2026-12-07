@@ -20,6 +20,7 @@ import vn.aicf.mobile.service.UserService;
 import vn.aicf.mobile.web.dto.AuthDtos.ChangePasswordRequest;
 import vn.aicf.mobile.web.dto.UserDtos.AdminUpdateRequest;
 import vn.aicf.mobile.web.dto.UserDtos.CreateUserRequest;
+import vn.aicf.mobile.web.dto.UserDtos.PasswordView;
 import vn.aicf.mobile.web.dto.UserDtos.UpdateProfileRequest;
 import vn.aicf.mobile.web.dto.UserDtos.UserResponse;
 
@@ -68,7 +69,8 @@ public class UserController {
     @PreAuthorize(MANAGERS)
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Tạo tài khoản cho người trong quán (USER_MANAGE)",
-            description = "Quản lý chỉ tạo được vai trò nhân viên (CASHIER, BARISTA, WAITER, DELIVERY); chủ quán tạo được mọi vai trò.")
+            description = "Email bắt buộc (quên mật khẩu gửi về email này). "
+                    + "Quản lý chỉ tạo được vai trò nhân viên (CASHIER, BARISTA, WAITER, DELIVERY); chủ quán tạo được mọi vai trò.")
     public UserResponse create(@AuthenticationPrincipal AuthUser me, @Valid @RequestBody CreateUserRequest request) {
         return users.create(me, request);
     }
@@ -79,5 +81,13 @@ public class UserController {
     public UserResponse adminUpdate(@AuthenticationPrincipal AuthUser me, @PathVariable Long id,
                                     @Valid @RequestBody AdminUpdateRequest request) {
         return users.adminUpdate(me, id, request);
+    }
+
+    @GetMapping("/{id}/password")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Xem mật khẩu hiện tại của 1 tài khoản (chỉ chủ quán)",
+            description = "Kể cả mật khẩu mới gửi qua email khi nhân viên bấm Quên mật khẩu. null = chưa biết (tài khoản cũ), hãy cấp lại.")
+    public PasswordView password(@AuthenticationPrincipal AuthUser me, @PathVariable Long id) {
+        return users.password(me, id);
     }
 }

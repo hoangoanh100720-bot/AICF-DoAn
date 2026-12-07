@@ -34,7 +34,8 @@ public final class InventoryDtos {
 
     public record AdjustRequest(
             @Schema(example = "2750") @NotNull(message = "nhập số lượng thực tế") @PositiveOrZero(message = "không được âm") Double actualStock,
-            @Schema(example = "Đổ vỡ 1 hộp") @Size(max = 200) String note) {
+            @Schema(example = "Hư hỏng / hết hạn", description = "Lý do chênh lệch (bắt buộc)")
+            @NotBlank(message = "chọn lý do chênh lệch") @Size(max = 200) String note) {
     }
 
     public record MovementResponse(Long id, Long ingredientId, String ingredientName, String unit, double change,

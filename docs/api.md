@@ -1,15 +1,15 @@
 # REST API
 
-App bán hàng **nội bộ** của quán: chủ quán (`OWNER`), quản lý (`MANAGER`), nhân viên bán hàng (`STAFF`). Không có API cho khách hàng.
+App bán hàng **nội bộ** của quán, 6 vai trò: chủ quán (`ADMIN`), quản lý (`MANAGER`), thu ngân (`CASHIER`), pha chế (`BARISTA`), phục vụ (`WAITER`), giao hàng (`DELIVERY`). Không có API cho khách hàng.
 
 - Backend: **Spring Boot 3 (Java 21)**, địa chỉ gốc `http://localhost:8090`.
 - Tài liệu tương tác (Swagger UI): `/swagger-ui.html` · đặc tả OpenAPI 3: `/v3/api-docs` (nhập được vào Postman).
-- **71 API, 46 đường dẫn, 13 nhóm** (đúng như các nhóm 01–13 trên trang Swagger).
+- **102 API, 73 đường dẫn, 17 nhóm** (đúng như các nhóm 01–17 trên trang Swagger).
 - Dữ liệu vào/ra: JSON (UTF-8). Ngày giờ dạng ISO `2026-10-25T09:30:00`. Tiền: số nguyên, đơn vị đồng.
-- Xác thực: header `Authorization: Bearer <token>` (token lấy từ `/api/auth/register`, `/api/auth/firebase` hoặc `/api/auth/login`, hạn 72 giờ).
-- Ký hiệu quyền: 🌐 mọi người · 🔑 đã đăng nhập (mọi vai trò) · 👔 `OWNER` hoặc `MANAGER` · 👑 chỉ `OWNER`.
+- Xác thực: header `Authorization: Bearer <token>` (token lấy từ `/api/auth/login`, `/api/auth/register` (chủ quán, 1 lần đầu) hoặc `/api/auth/firebase` (Google), hạn 72 giờ).
+- Ký hiệu quyền: 🌐 mọi người · 🔑 đã đăng nhập (mọi vai trò) · 👔 cần quyền quản lý của mục đó (`MENU_MANAGE`, `USER_MANAGE`, `STATS_VIEW`, `INVENTORY_MANAGE`, `HR_MANAGE`, `SHIFT_MANAGE`…; mặc định Chủ quán + Quản lý) · 👑 chỉ chủ quán (`ADMIN`, hoặc quyền `SETTINGS`). Quyền của từng vai trò chủ quán tự chỉnh được: xem [nhóm 14](#14-phân-quyền-3-api).
 
-Tài khoản mẫu: `chu / chu123` (chủ quán) · `quanly / quanly123` (quản lý) · `nhanvien / nhanvien123` (nhân viên).
+CSDL mới chưa có tài khoản: gọi `POST /api/auth/register` tạo chủ quán. Tài khoản mẫu (chỉ khi chạy với `APP_SEED_DEMO=true`): `chu / chu123` (chủ quán) · `quanly / quanly123` (quản lý) · `nhanvien / nhanvien123` (thu ngân) · `phache / phache123` · `phucvu / phucvu123` · `giaohang / giaohang123`.
 
 ## Quy ước REST
 
@@ -37,21 +37,21 @@ Lỗi luôn cùng 1 dạng:
 | 409 | xung đột: trùng tên, bàn đang có bill, sai luồng trạng thái, hủy bill đã thu tiền, xóa dữ liệu đang được dùng |
 | 503 | tính năng cần Firebase nhưng máy chủ chưa cấu hình |
 
-## 01. Xác thực (3 API) – Google Firebase Authentication
+## 01. Xác thực (5 API)
 
 | | API | Mô tả |
 |---|---|---|
-| 🌐 | `POST /api/auth/register` | **Đăng ký**: `{idToken, fullName, phone?}` (ID token Firebase ngay sau `createUserWithEmailAndPassword`) → 201 `{token, expiresAt, user}`. Tạo tài khoản Nhân viên, báo cho chủ quán / quản lý. Email đã có tài khoản → chỉ liên kết |
-| 🌐 | `POST /api/auth/firebase` | **Đăng nhập Firebase** (email + mật khẩu hoặc Google): `{idToken}` → `{token, expiresAt, user}`. Email chưa đăng ký → 403 |
-| 🌐 | `POST /api/auth/login` | Đăng nhập bằng tên đăng nhập + mật khẩu của hệ thống (tài khoản mẫu): `{username, password}` → `{token, expiresAt, user}` |
-
-**Quên mật khẩu** không cần API: app gọi thẳng Firebase `sendPasswordResetEmail(email)`, Firebase gửi email có liên kết đặt mật khẩu mới.
+| 🌐 | `GET /api/auth/setup` | `{needsOwner, mailReady}`: `needsOwner = true` khi quán chưa có chủ quán (màn Đăng nhập hiện nút *Tạo tài khoản chủ quán*); `mailReady` = đã cài Gmail gửi thư |
+| 🌐 | `POST /api/auth/register` | **Tạo tài khoản chủ quán** (chỉ 1 lần): `{fullName, username, email, phone?, password}` → 201 `{token, expiresAt, user}` vai trò `ADMIN`. Quán đã có chủ quán → 403 (nhân viên do chủ quán tạo ở `POST /api/users`) |
+| 🌐 | `POST /api/auth/login` | `{username, password}` – `username` là **tên đăng nhập hoặc email** → `{token, expiresAt, user}`. Sai → 401, tài khoản bị khóa → 403 |
+| 🌐 | `POST /api/auth/forgot-password` | **Quên mật khẩu** `{login}` (tên đăng nhập hoặc email) → `{sentTo: "la***@gmail.com"}`. Máy chủ tạo mật khẩu mới 8 ký tự, gửi về email của tài khoản qua Gmail của quán, báo chủ quán. Không có tài khoản → 404; chưa có email / chưa cài Gmail (đã báo chủ quán) / vừa gửi chưa quá 2 phút → 409 |
+| 🌐 | `POST /api/auth/firebase` | **Đăng nhập Google** (Firebase): `{idToken}` → `{token, expiresAt, user}`. Email Google chưa có tài khoản trong quán → 403 |
 
 ```
-Đăng ký:   app ──createUserWithEmailAndPassword──► Firebase ──ID token──► app ──POST /api/auth/register──► backend
-                                                                                  (verifyIdToken bằng Firebase Admin SDK)
-Đăng nhập: app ──signInWithEmailAndPassword─────► Firebase ──ID token──► app ──POST /api/auth/firebase──► backend ──JWT──► app
-Quên MK:   app ──sendPasswordResetEmail─────────► Firebase ──email đặt lại mật khẩu──► hộp thư người dùng
+Tạo chủ quán: app ──POST /api/auth/register──► backend (chưa có ADMIN?) ──JWT──► app
+Quên MK:      app ──POST /api/auth/forgot-password──► backend ──mật khẩu mới qua Gmail (SMTP)──► hộp thư nhân viên
+                                                         └──► lưu BCrypt + bản mã hóa AES (chủ quán xem được), báo chủ quán
+Google:       app ──signInWithPopup──► Firebase ──ID token──► app ──POST /api/auth/firebase──► backend ──JWT──► app
 ```
 
 ```bash
@@ -59,16 +59,17 @@ curl -X POST http://localhost:8090/api/auth/login -H "Content-Type: application/
      -d "{\"username\":\"nhanvien\",\"password\":\"nhanvien123\"}"
 ```
 
-## 02. Người dùng (6 API)
+## 02. Người dùng (7 API)
 
 | | API | Mô tả |
 |---|---|---|
 | 🔑 | `GET /api/users/me` | Hồ sơ của tôi |
-| 🔑 | `PUT /api/users/me` | `{fullName, email?, phone?}` |
+| 🔑 | `PUT /api/users/me` | `{fullName, email, phone?}` (email bắt buộc) |
 | 🔑 | `PUT /api/users/me/password` | `{currentPassword, newPassword}` → 204 |
 | 👔 | `GET /api/users` | Danh sách tài khoản của quán |
-| 👔 | `POST /api/users` | Tạo tài khoản `{username, password, fullName, role, phone?, email?}` → 201. Quản lý chỉ tạo được `STAFF` |
-| 👔 | `PUT /api/users/{id}` | `{fullName, phone?, role, active, newPassword?}` – đổi vai trò, khóa / mở khóa, cấp lại mật khẩu. Quản lý chỉ sửa được tài khoản `STAFF`; không ai tự khóa / tự hạ quyền mình |
+| 👔 | `POST /api/users` | Tạo tài khoản `{username, password, fullName, email, role, phone?}` → 201. **Email bắt buộc** (quên mật khẩu gửi về đây), trùng email → 409. Quản lý chỉ tạo được vai trò nhân viên |
+| 👔 | `PUT /api/users/{id}` | `{fullName, email, phone?, role, active, newPassword?}` – đổi vai trò, khóa / mở khóa, cấp lại mật khẩu. Quản lý chỉ sửa được tài khoản `STAFF`; không ai tự khóa / tự hạ quyền mình |
+| 👑 | `GET /api/users/{id}/password` | **Chủ quán xem mật khẩu hiện tại** `{password}` (kể cả mật khẩu vừa gửi qua email Quên mật khẩu). `null` = tài khoản tạo trước khi có chức năng này, cấp lại 1 lần |
 
 ## 03–05. Danh mục, Món, Bàn (CRUD tổng quát – cùng 5 API cho cả 3 tài nguyên)
 
@@ -76,12 +77,13 @@ curl -X POST http://localhost:8090/api/auth/login -H "Content-Type: application/
 |---|---|---|
 | 🔑 | `GET /api/categories` · `GET /api/categories/{id}` | Danh mục |
 | 👔 | `POST` / `PUT /{id}` / `DELETE /{id}` `/api/categories` | `{name, description?, icon?, sortOrder}`; xóa danh mục còn món → 409 |
-| 🔑 | `GET /api/products?categoryId=&q=&available=true` | Món, lọc theo danh mục / từ khóa / đang bán. Mỗi món có `bestSeller` = top 3 bán chạy 30 ngày (nhãn "Bán chạy") |
+| 🔑 | `GET /api/products?categoryId=&q=&available=true` | Món, lọc theo danh mục / từ khóa / đang bán. Mỗi món có `bestSeller` = top 3 bán chạy 30 ngày (nhãn "Bán chạy"), `soldOut` + `missingIngredients` = kho không đủ 1 phần theo công thức (app hiện **"Đã hết"**, gọi món đó → 409) |
 | 👔 | `POST` / `PUT /{id}` / `DELETE /{id}` `/api/products` | `{categoryId, name, description?, price, imageUrl?, available}` |
+| 👔 | `POST /api/products/{id}/image` | **Ảnh chọn từ máy**: multipart, trường `file` (JPG / PNG / WEBP ≤ 5 MB; app thu nhỏ về 1024px trước khi gửi) → món với `imageUrl = /uploads/mon/mon-{id}-{thời điểm}.jpg`. Tên file mới mỗi lần nên ảnh hiện ngay, không dính ảnh cũ lưu đệm; ảnh cũ bị xóa |
 | 🔑 | `GET /api/tables` · `GET /api/tables/{id}` | Bàn (sơ đồ bàn) |
 | 👔 | `POST` / `PUT /{id}` / `DELETE /{id}` `/api/tables` | `{name, area?, seats, active}` |
 
-## 06. Đơn hàng – bán hàng tại quán (8 API)
+## 06. Đơn hàng – bán hàng tại quán (9 API)
 
 | | API | Mô tả |
 |---|---|---|
@@ -135,7 +137,7 @@ Bill chuyển sang `READY` (quầy bấm "Xong") → **kho tự trừ nguyên li
 | 🔑 | `POST /api/devices` | Lưu mã FCM: `{token, platform: WEB\|ANDROID\|IOS}` → 204 |
 | 🔑 | `DELETE /api/devices?token=…` | Gỡ mã khi đăng xuất → 204 |
 
-## 08. Chat AI (4 API)
+## 08. Chat AI (6 API: 4 API dưới đây + 2 API cài đặt AI ghi ở mục 10)
 
 | | API | Mô tả |
 |---|---|---|
@@ -146,23 +148,26 @@ Bill chuyển sang `READY` (quầy bấm "Xong") → **kho tự trừ nguyên li
 
 Công cụ dữ liệu của AI: `get_menu`, `get_shop_info`, `get_open_orders`, `get_table_status` (mọi vai trò), `get_sales_summary` (chỉ chủ quán / quản lý).
 
-## 09. Thống kê (1 API)
+## 09. Thống kê (2 API)
 
 | | API | Mô tả |
 |---|---|---|
 | 👔 | `GET /api/stats/dashboard?date=` | `{revenue, cashRevenue, transferRevenue, paidCount, orderCount, completedCount, cancelledCount, activeCount, topProducts[], last7Days[]}` – doanh thu tính theo giờ thu tiền |
+| 👔 | `GET /api/stats/operations` | Vận hành hôm nay: ca đang mở, lệch két, ai đã vào ca / đi trễ, đơn xin nghỉ chờ duyệt (màn Tổng quan) |
 
-## 10. Hệ thống & cài đặt (5 API)
+## 10. Hệ thống & cài đặt (5 API + cài đặt AI của nhóm 08, tài khoản ngân hàng của nhóm 13)
 
 | | API | Mô tả |
 |---|---|---|
-| 🌐 | `GET /api/health` | `{status: "UP"}` – app Android dùng để kiểm tra địa chỉ máy chủ |
+| 🌐 | `GET /api/health` | `{status: "UP"}` – kiểm tra máy chủ còn chạy |
 | 🌐 | `GET /api/shop` | `{name, address, hours, openNow, firebaseEnabled, aiMode}` (`openNow`: đang trong giờ mở cửa) |
 | 👑 | `PUT /api/settings/shop` | `{name, address, hours}` |
 | 👑 | `GET /api/settings/ai` | `{geminiModel, geminiKeySet}` (không trả khóa) |
 | 👑 | `GET /api/settings/bank` | Tài khoản nhận tiền VietQR `{bankBin, bankName, accountNo, accountName, configured}` |
 | 👑 | `PUT /api/settings/bank` | `{bankBin (6 số, vd 970436 Vietcombank), bankName, accountNo, accountName}`; gửi `""` để xóa. `{fromSePay: true}` = lấy tài khoản đã liên kết trên SePay (ngân hàng chỉ nhận qua VA thì lấy số VA); chưa nối SePay → 409 |
 | 👑 | `PUT /api/settings/ai` | `{geminiApiKey?, geminiModel?}` – khóa để trống = giữ nguyên |
+| 👑 | `GET /api/settings/mail` | Gmail gửi thư cho Quên mật khẩu `{gmail, ready}` (không trả mật khẩu ứng dụng) |
+| 👑 | `PUT /api/settings/mail` | `{gmail, appPassword?, clear?}` – mật khẩu ứng dụng 16 ký tự của Gmail; máy chủ **gửi thử 1 thư** tới chính Gmail đó, gửi được mới lưu (sai → 400). `clear: true` = tắt gửi thư |
 
 ## 11. Nguyên liệu – kho & công thức (11 API)
 
@@ -171,7 +176,7 @@ Công cụ dữ liệu của AI: `get_menu`, `get_shop_info`, `get_open_orders`,
 | 🔑 | `GET /api/ingredients` · `GET /api/ingredients/{id}` | Nguyên liệu: `{name, unit, stock, minStock, low, usedIn}` (`low` = dưới ngưỡng, `usedIn` = số món dùng) |
 | 👔 | `POST` / `PUT /{id}` / `DELETE /{id}` `/api/ingredients` | `{name, unit, stock (chỉ khi thêm mới), minStock}`. Sửa không đổi tồn kho; còn trong công thức thì không xóa được (409) |
 | 👔 | `POST /api/ingredients/{id}/import` | Nhập hàng `{quantity, note?}` → tồn kho + quantity |
-| 👔 | `POST /api/ingredients/{id}/adjust` | Kiểm kho `{actualStock, note?}` → tồn kho = số đếm thực tế, ghi chênh lệch |
+| 👔 | `POST /api/ingredients/{id}/adjust` | Kiểm kho `{actualStock, note}` → tồn kho = số đếm thực tế; **`note` = lý do chênh lệch, bắt buộc**. Lịch sử ghi `"Thiếu 3 cái (máy 36, đếm 33): Hư hỏng / hết hạn"` (hoặc *Dư*). Lệch ≥ 10% → báo chủ quán / người có quyền kho. Số đếm bằng số trên máy → 400 |
 | 🔑 | `GET /api/ingredients/movements?ingredientId=&limit=100` | Lịch sử: `{change, reason: SALE\|IMPORT\|ADJUST, stockAfter, orderCode, byName, createdAt}` |
 | 🔑 | `GET /api/ingredients/forecast` | **Gợi ý nhập hàng**: mỗi nguyên liệu `{stock, usedLast7Days, avgPerDay, daysLeft, suggestImport, status: OUT\|LOW\|OK}`; `suggestImport` = đủ dùng 7 ngày tới + giữ mức tối thiểu |
 | 🔑 | `GET /api/products/{id}/recipe` | Công thức món `{lines: [{ingredientId, ingredientName, unit, quantity}]}` |
@@ -211,7 +216,7 @@ POST /api/orders
 
 Thành tiền = (`unitPrice` + `optionsPrice`) × `quantity`. Quầy bấm "Xong" → trừ kho cả công thức món **và** nguyên liệu của topping (vd 30 g trân châu × 2). Trợ lý AI có công cụ `get_options`.
 
-## 13. Thanh toán SePay – tự xác nhận chuyển khoản (3 API)
+## 13. Thanh toán SePay – tự xác nhận chuyển khoản (5 API: 3 API dưới đây + 2 API tài khoản ngân hàng ghi ở mục 10)
 
 Mã VietQR (`GET /api/orders/{id}/vietqr`) đã có sẵn số tiền + nội dung = mã đơn. SePay theo dõi tài khoản ngân hàng của quán; tiền về có **nội dung chứa mã đơn chưa thu** và **đủ số tiền** → máy chủ tự ghi đã thu bằng `BANK_TRANSFER` (cả quán nhận thông báo "Đã nhận chuyển khoản"). Chuyển thiếu → không ghi, báo chủ quán / quản lý. Máy chủ **tự hỏi SePay bằng API Token** (không dùng webhook SePay gọi tới: webhook cần địa chỉ Internet công khai, API Token chạy được cả ở `localhost`). Hướng dẫn cài từng bước: [Huong-dan-SePay.md](Huong-dan-SePay.md).
 
@@ -227,3 +232,65 @@ POST /api/payments/sepay/check/15          (app hỏi, đang hiện mã QR)
 ```
 
 Đối chiếu nội dung: bỏ dấu, không phân biệt hoa thường, bỏ qua `-` `.` và chữ ngân hàng tự thêm; sau mã đơn không được là chữ số (đơn `…-1000` không khớp nhầm giao dịch của đơn `…-10007`).
+
+## 14. Phân quyền (3 API)
+
+Mỗi API kiểm tra **quyền** (`PERM_…`), không kiểm tra tên vai trò; JWT chỉ chứa id người dùng; mỗi request máy chủ lấy quyền theo vai trò (bảng `role_permissions`, có bộ nhớ đệm, xóa ngay khi sửa) nên chủ quán đổi quyền là có hiệu lực ngay. Chủ quán (`ADMIN`) luôn có mọi quyền.
+
+| Quyền | Cho phép | Mặc định |
+|---|---|---|
+| `ORDER` | Gọi món, mở bill, xem đơn | Quản lý, thu ngân, phục vụ, pha chế, giao hàng |
+| `KITCHEN` | Pha chế: bắt đầu làm, báo xong | Quản lý, thu ngân, pha chế |
+| `PAYMENT` | Thu tiền | Quản lý, thu ngân, phục vụ |
+| `ORDER_CANCEL` | Hủy bill đã pha (chưa thu tiền) | Quản lý |
+| `SHIFT_OPEN` / `SHIFT_MANAGE` | Mở / đóng ca, thu chi két / xem mọi ca | Quản lý, thu ngân / Quản lý |
+| `ATTENDANCE` | Chấm công, xin nghỉ / tạm ứng của bản thân | Mọi vai trò trừ chủ quán |
+| `HR_MANAGE` · `USER_MANAGE` | Bảng công, lương giờ, lịch ca, duyệt đơn · tạo / khóa tài khoản | Quản lý |
+| `MENU_MANAGE` · `INVENTORY_MANAGE` · `STATS_VIEW` | Thực đơn, bàn, size / topping · kho, công thức · thống kê | Quản lý |
+| `SETTINGS` | Cài đặt quán, ngân hàng, SePay, AI | Chỉ chủ quán |
+| `AI_CHAT` | Hỏi trợ lý AI | Mọi vai trò |
+
+| | API | Mô tả |
+|---|---|---|
+| 👑 | `GET /api/permissions` | Bảng quyền: `{perms[], roles[{role, label, editable, perms[]}]}` |
+| 👑 | `PUT /api/permissions/{role}` | `{perms: ["ORDER","KITCHEN","PAYMENT"]}` – ghi lại quyền của 1 vai trò (không sửa được `ADMIN`) |
+| 👑 | `POST /api/permissions/reset` | Khôi phục quyền mặc định cho cả 5 vai trò |
+
+## 15. Ca làm & két (6 API)
+
+Thu tiền mặt cần có ca đang mở (chưa mở → 409 "Chưa mở ca"). Két phải có = tiền đầu ca + tiền mặt bán được + thu thêm − chi ra.
+
+| | API | Mô tả |
+|---|---|---|
+| 🔑 | `POST /api/shifts/open` | `{openingCash, note?}` – mở ca (`SHIFT_OPEN`); đang có ca mở → 409 |
+| 🔑 | `GET /api/shifts/current` | Ca đang mở: tiền đầu ca, bán tiền mặt, thu / chi, két phải có; chưa mở ca → 204 (không có nội dung) |
+| 🔑 | `POST /api/shifts/current/entries` | `{type: IN\|OUT, amount, reason}` – thu thêm / chi ra từ két, bắt buộc lý do |
+| 🔑 | `POST /api/shifts/current/close` | `{countedCash, note?}` – đóng ca: máy tính chênh lệch so với két phải có, lệch thì báo người có quyền `SHIFT_MANAGE` |
+| 👔 | `GET /api/shifts?limit=30` | Lịch sử ca (`SHIFT_MANAGE`) |
+| 👔 | `GET /api/shifts/{id}` | Chi tiết 1 ca kèm các lần thu / chi |
+
+## 16. Chấm công (7 API)
+
+| | API | Mô tả |
+|---|---|---|
+| 🔑 | `GET /api/attendance/today` | Hôm nay của tôi: `NOT_IN / WORKING / ON_BREAK / DONE` + ca được xếp (`ATTENDANCE`) |
+| 🔑 | `POST /api/attendance/check-in` | Vào ca (hoặc vào lại sau khi đã ra, báo quản lý); trễ hơn giờ xếp ca quá thời gian cho phép thì ghi số phút đi trễ |
+| 🔑 | `POST /api/attendance/break` | Bắt đầu nghỉ giữa ca / làm tiếp (thời gian nghỉ không tính lương) |
+| 🔑 | `POST /api/attendance/check-out` | Ra ca; sớm hơn giờ kết thúc ca quá thời gian cho phép thì ghi số phút về sớm |
+| 🔑 | `GET /api/attendance/month?month=2026-12&userId=` | Bảng công + lương tháng: nhân viên xem của mình, `HR_MANAGE` xem cả quán |
+| 👔 | `GET /api/attendance/rates` | Lương giờ theo vai trò (đồng / giờ) |
+| 👔 | `PUT /api/attendance/rates` | `{rates: {"CASHIER": 25000, "BARISTA": 27000}}` – vai trò không gửi thì giữ nguyên |
+
+## 17. Nhân sự – lịch ca, xin nghỉ, tạm ứng (9 API)
+
+| | API | Mô tả |
+|---|---|---|
+| 🔑 | `GET /api/hr/schedule?from=&to=` | Lịch ca (mặc định 7 ngày từ hôm nay, tối đa 31 ngày) |
+| 👔 | `PUT /api/hr/schedule` | `{userId, workDate, startTime: "07:00", endTime: "13:00", note?}` – xếp / sửa ca của 1 người trong 1 ngày (`HR_MANAGE`) |
+| 👔 | `DELETE /api/hr/schedule/{id}` | Bỏ 1 ca → 204 |
+| 👔 | `POST /api/hr/schedule/copy-week` | `{fromDate}` → `{copied, skipped}`: chép lịch 7 ngày sang tuần sau, ngày đã có ca thì giữ nguyên |
+| 🔑 | `GET /api/hr/requests/mine` | Đơn của tôi, mới nhất trước |
+| 🔑 | `POST /api/hr/requests` | `{type: LEAVE, fromDate, toDate, reason}` xin nghỉ hoặc `{type: ADVANCE, amount, reason}` tạm ứng → 201; báo người duyệt |
+| 🔑 | `POST /api/hr/requests/{id}/cancel` | Rút đơn của mình khi chưa duyệt |
+| 👔 | `GET /api/hr/requests?status=PENDING` | Hộp duyệt đơn |
+| 👔 | `POST /api/hr/requests/{id}/decide` | `{approve, note?}` – duyệt / từ chối, báo người gửi |

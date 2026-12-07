@@ -1,16 +1,13 @@
 buildscript {
-    
     repositories {
         google()
         mavenCentral()
     }
     dependencies {
-        classpath 'com.android.tools.build:gradle:8.13.0'
+        classpath 'com.android.tools.build:gradle:9.3.3'
         classpath 'com.google.gms:google-services:4.4.4'
     }
 }
-
-apply from: "variables.gradle"
 
 allprojects {
     repositories {
@@ -19,22 +16,6 @@ allprojects {
     }
 }
 
-// Cấu hình :web ở đây vì không được đặt build.gradle trong frontend/www (thư mục đó được chép nguyên vào app).
-project(':web') {
-    apply plugin: 'java'
-    layout.buildDirectory = rootProject.layout.buildDirectory.dir('web')
-    sourceSets {
-        main {
-            java.srcDirs = []
-            resources.srcDirs = ['.']
-        }
-        test {
-            java.srcDirs = []
-            resources.srcDirs = []
-        }
-    }
-}
-
-task clean(type: Delete) {
-    delete rootProject.buildDir
+tasks.register('clean', Delete) {
+    delete rootProject.layout.buildDirectory
 }

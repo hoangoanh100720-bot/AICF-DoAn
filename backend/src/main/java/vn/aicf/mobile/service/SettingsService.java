@@ -23,6 +23,8 @@ public class SettingsService {
     public static final String BANK_HOLDER = "bank.holder";
     // SePay: tự xác nhận "đã thu" khi tiền chuyển khoản về (API Token bí mật, không bao giờ trả lại cho app)
     public static final String SEPAY_API_TOKEN = "sepay.api_token";
+    public static final String MAIL_GMAIL = "mail.gmail";
+    public static final String MAIL_APP_PASSWORD = "mail.app_password";
 
     private final AppSettingRepository repository;
 

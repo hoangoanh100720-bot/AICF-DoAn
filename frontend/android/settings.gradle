@@ -1,16 +1,5 @@
-// Không dùng capacitor.settings.gradle (trỏ vào node_modules): thư viện Capacitor đã chép sẵn vào capacitor-libs/.
-
 include ':app'
-include ':capacitor-cordova-android-plugins'
-project(':capacitor-cordova-android-plugins').projectDir = new File('./capacitor-cordova-android-plugins/')
-
-['capacitor-android', 'capacitor-app', 'capacitor-push-notifications', 'capacitor-community-sqlite'].each { name ->
-    include ":${name}"
-    project(":${name}").projectDir = new File(settingsDir, "capacitor-libs/${name}")
-}
 
 include ':backend'
 project(':backend').projectDir = new File(settingsDir, '../../backend')
 project(':backend').buildFileName = 'build-android-studio.gradle'
-include ':web'
-project(':web').projectDir = new File(settingsDir, '../www')

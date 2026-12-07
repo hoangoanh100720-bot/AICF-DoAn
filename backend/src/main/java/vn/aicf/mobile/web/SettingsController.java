@@ -8,9 +8,13 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import vn.aicf.mobile.common.ApiException;
+import vn.aicf.mobile.service.MailService;
 import vn.aicf.mobile.service.SettingsService;
 import vn.aicf.mobile.service.ai.ChatService;
 import vn.aicf.mobile.service.firebase.FirebaseService;
+import vn.aicf.mobile.web.dto.SettingsDtos.MailSettings;
+import vn.aicf.mobile.web.dto.SettingsDtos.MailSettingsRequest;
 import vn.aicf.mobile.web.dto.SettingsDtos.ShopInfo;
 import vn.aicf.mobile.web.dto.SettingsDtos.ShopInfoRequest;
 
@@ -25,11 +29,13 @@ public class SettingsController {
     private final SettingsService settings;
     private final ChatService chat;
     private final FirebaseService firebase;
+    private final MailService mail;
 
-    public SettingsController(SettingsService settings, ChatService chat, FirebaseService firebase) {
+    public SettingsController(SettingsService settings, ChatService chat, FirebaseService firebase, MailService mail) {
         this.settings = settings;
         this.chat = chat;
         this.firebase = firebase;
+        this.mail = mail;
     }
 
     @GetMapping("/api/health")
@@ -65,5 +71,25 @@ public class SettingsController {
             settings.set(SettingsService.SHOP_HOURS, r.hours());
         }
         return shop();
+    }
+
+    @GetMapping("/api/settings/mail")
+    @Operation(summary = "Gmail gửi thư cho chức năng Quên mật khẩu (SETTINGS). Không trả lại mật khẩu ứng dụng")
+    public MailSettings getMail() {
+        return mail.view();
+    }
+
+    @PutMapping("/api/settings/mail")
+    @Operation(summary = "Cài Gmail gửi thư (SETTINGS)",
+            description = "Máy chủ gửi thử 1 email tới chính Gmail đó; gửi được mới lưu. clear = true: tắt gửi thư.")
+    public MailSettings updateMail(@Valid @RequestBody MailSettingsRequest r) {
+        if (Boolean.TRUE.equals(r.clear())) {
+            mail.clear();
+            return mail.view();
+        }
+        if (r.gmail() == null || r.gmail().isBlank()) {
+            throw ApiException.badRequest("Nhập địa chỉ Gmail gửi thư");
+        }
+        return mail.configure(r.gmail(), r.appPassword());
     }
 }

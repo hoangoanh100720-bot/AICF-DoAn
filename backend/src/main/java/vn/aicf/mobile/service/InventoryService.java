@@ -10,6 +10,7 @@ import vn.aicf.mobile.config.AuthUser;
 import vn.aicf.mobile.domain.CustomerOrder;
 import vn.aicf.mobile.domain.Ingredient;
 import vn.aicf.mobile.domain.OrderItem;
+import vn.aicf.mobile.domain.Perm;
 import vn.aicf.mobile.domain.Product;
 import vn.aicf.mobile.domain.ProductOption;
 import vn.aicf.mobile.domain.RecipeItem;
@@ -32,6 +33,7 @@ import vn.aicf.mobile.web.dto.InventoryDtos.RecipeResponse;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -44,6 +46,9 @@ import java.util.Set;
 public class InventoryService extends CrudService<Ingredient, IngredientRequest, IngredientResponse> {
 
     public static final int FORECAST_DAYS = 7;
+
+    // Lệch từ 10% trở lên (hoặc trên máy đang <= 0) thì báo chủ quán / quản lý: hao hụt lớn là mất tiền thật
+    static final double BIG_GAP_RATIO = 0.10;
 
     private final IngredientRepository ingredients;
     private final RecipeItemRepository recipes;
@@ -149,14 +154,24 @@ public class InventoryService extends CrudService<Ingredient, IngredientRequest,
         return toResponse(i);
     }
 
+    // Kiểm kho: số đếm thực tế là đúng, đưa tồn kho về số đó và ghi phần lệch (thiếu = hao hụt, dư = chưa ghi nhập...)
+    // kèm lý do vào lịch sử, để cuối tháng xem được hao hụt vì đâu.
     @Transactional
-    public IngredientResponse adjustStock(AuthUser me, Long id, double actual, String note) {
+    public IngredientResponse adjustStock(AuthUser me, Long id, double actual, String reason) {
         Ingredient i = getEntity(id);
-        double diff = actual - i.getStock();
-        if (Math.abs(diff) < 1e-9) {
-            throw ApiException.badRequest("Số thực tế bằng tồn kho hiện tại, không có gì thay đổi");
+        double before = round(i.getStock());
+        double diff = round(actual - before);
+        if (Math.abs(diff) < 0.005) {
+            throw ApiException.badRequest("Số đếm khớp với tồn kho trên máy, không cần điều chỉnh");
         }
-        change(i, diff, Reason.ADJUST, null, null, note == null || note.isBlank() ? "Kiểm kho" : note, me);
+        String gap = (diff < 0 ? "Thiếu " : "Dư ") + fmt(Math.abs(diff)) + " " + i.getUnit()
+                + " (máy " + fmt(before) + ", đếm " + fmt(actual) + ")";
+        change(i, diff, Reason.ADJUST, null, null, gap + ": " + reason.trim(), me);
+        if (before <= 0 || Math.abs(diff) >= before * BIG_GAP_RATIO) {
+            String pct = before > 0 ? " (" + Math.round(100 * diff / before) + "%)" : "";
+            notifications.notifyPerm(Perm.INVENTORY_MANAGE, me.id(), "Kiểm kho lệch · " + i.getName(),
+                    gap + pct + ". Lý do: " + reason.trim() + ". Người kiểm: " + me.fullName() + ".", null);
+        }
         return toResponse(i);
     }
 
@@ -197,6 +212,21 @@ public class InventoryService extends CrudService<Ingredient, IngredientRequest,
             recipes.save(r);
         }
         return recipe(productId);
+    }
+
+    // Món "Đã hết" khi kho không đủ cho 1 phần theo công thức (giống tùy chọn topping: ProductOption.isSoldOut)
+    @Transactional(readOnly = true)
+    public Map<Long, List<String>> missingIngredients(Collection<Long> productIds) {
+        Map<Long, List<String>> missing = new HashMap<>();
+        if (productIds.isEmpty()) {
+            return missing;
+        }
+        for (RecipeItem r : recipes.findWithIngredient(productIds)) {
+            if (r.getIngredient().getStock() < r.getQuantity()) {
+                missing.computeIfAbsent(r.getProduct().getId(), k -> new ArrayList<>()).add(r.getIngredient().getName());
+            }
+        }
+        return missing;
     }
 
     @Transactional

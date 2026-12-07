@@ -21,7 +21,7 @@ App (màn Thanh toán)          Máy chủ Spring (backend)                    S
 - **Máy chủ tự hỏi SePay bằng API Token** (3–4 giây 1 lần, chỉ khi đang hiện mã QR). App không dùng webhook (SePay gọi tới máy chủ): webhook cần máy chủ có địa chỉ Internet công khai (ngrok / cloudflared / deploy) và phải mở 1 API không cần đăng nhập, còn API Token chạy được ngay khi máy chủ ở `localhost` / máy ảo như lúc demo.
 - **Chỉ có 2 cách trả tiền: Tiền mặt và Chuyển khoản.** Ví MoMo / ZaloPay quét được mã VietQR nên khách trả bằng ví cũng là Chuyển khoản, SePay tự xác nhận như thường.
 
-Code liên quan: `backend/.../service/SePayService.java`, `web/SePayController.java`, `service/VietQrService.java`, `OrderService.confirmTransfer`; app: `frontend/www/js/pages/payment.js` (màn Thanh toán), `settings.js` (mục SePay). Kiểm thử: `PaymentApiTest.sePayConfirmsBankTransferAutomatically` (có "SePay giả" chạy trong test).
+Code liên quan: `backend/.../service/SePayService.java`, `web/SePayController.java`, `service/VietQrService.java`, `OrderService.confirmTransfer`; app: `ui/payment/PaymentActivity.java` (màn Thanh toán), `ui/system/SettingsActivity.java` (mục SePay). Kiểm thử: `PaymentApiTest.sePayConfirmsBankTransferAutomatically` (có "SePay giả" chạy trong test).
 
 ---
 
@@ -38,7 +38,7 @@ Bạn đã có tài khoản SePay, nên chỉ cần kiểm tra:
 
 ## Bước 2. Tạo API Token và lưu vào app
 
-1. Chạy backend (Android Studio: cấu hình **1. Chạy Backend (Spring Boot)**, hoặc `backend\run.cmd`).
+1. Chạy backend (Android Studio: bấm Run ▶ cấu hình **app**, backend tự bật; hoặc `backend\run.cmd`).
 2. Trên <https://my.sepay.vn>: menu **Cấu hình công ty → API Access** (địa chỉ <https://my.sepay.vn/companyapi>).
 3. Bấm **+ Thêm API** (góc trên bên phải) → **Tên**: `AICF Coffee` (tùy ý) → **Trạng thái**: **Hoạt động** → **Thêm**.
 4. Trong danh sách API Access, **sao chép chuỗi API Token** vừa tạo.

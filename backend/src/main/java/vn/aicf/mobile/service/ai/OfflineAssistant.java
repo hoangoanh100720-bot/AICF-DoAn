@@ -103,7 +103,7 @@ public class OfflineAssistant {
     private String menu() {
         Map<String, List<String>> byCategory = new LinkedHashMap<>();
         for (ProductResponse p : products.findAll()) {
-            if (p.available()) {
+            if (p.available() && !p.soldOut()) {
                 byCategory.computeIfAbsent(p.categoryName(), k -> new ArrayList<>()).add("• " + p.name() + " - " + money(p.price()));
             }
         }
@@ -132,7 +132,7 @@ public class OfflineAssistant {
     }
 
     private String suggest() {
-        List<ProductResponse> available = new ArrayList<>(products.findAll().stream().filter(ProductResponse::available).toList());
+        List<ProductResponse> available = new ArrayList<>(products.findAll().stream().filter(p -> p.available() && !p.soldOut()).toList());
         if (available.isEmpty()) {
             return "Hiện không có món nào đang bán.";
         }

@@ -39,7 +39,10 @@ public class AttendanceController {
 
     @PostMapping("/check-in")
     @PreAuthorize(STAFF)
-    @Operation(summary = "Vào ca (ATTENDANCE)", description = "Đã vào ca hôm nay -> 409. Có lịch ca mà trễ quá 5 phút thì ghi lateMinutes.")
+    @Operation(summary = "Vào ca / vào ca lại (ATTENDANCE)",
+            description = "Có lịch ca mà trễ quá 5 phút thì ghi lateMinutes (dưới 5 phút = đúng giờ). "
+                    + "Đã ra ca (bấm nhầm) thì vào lại được nếu hôm nay có ca trong lịch và chưa hết giờ ca: "
+                    + "khoảng đã ra không tính công, quản lý được báo. Đang trong ca / hết giờ ca / không có lịch -> 409.")
     public TodayResponse checkIn(@AuthenticationPrincipal AuthUser me) {
         return attendance.checkIn(me);
     }

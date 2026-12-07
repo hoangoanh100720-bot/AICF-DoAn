@@ -22,17 +22,24 @@ public final class HrDtos {
 
     public record AttendanceResponse(Long id, Long userId, String fullName, LocalDate workDate,
                                      LocalDateTime checkIn, LocalDateTime checkOut, boolean onBreak,
-                                     int breakMinutes, int lateMinutes, int earlyMinutes, Integer workedMinutes) {
+                                     int breakMinutes, int lateMinutes, int earlyMinutes, Integer workedMinutes,
+                                     @Schema(type = "string", example = "07:00", description = "Giờ ca đã phân; null = hôm đó không có lịch ca")
+                                     LocalTime shiftStart,
+                                     @Schema(type = "string", example = "13:00") LocalTime shiftEnd,
+                                     @Schema(description = "Số lần bấm nhầm Ra ca rồi Vào ca lại") int reopenCount) {
 
         public static AttendanceResponse of(Attendance a) {
             return new AttendanceResponse(a.getId(), a.getUser().getId(), a.getUser().getFullName(), a.getWorkDate(),
                     a.getCheckIn(), a.getCheckOut(), a.getBreakStart() != null, a.getBreakMinutes(),
-                    a.getLateMinutes(), a.getEarlyMinutes(), a.getWorkedMinutes());
+                    a.getLateMinutes(), a.getEarlyMinutes(), a.getWorkedMinutes(),
+                    a.getShiftStart(), a.getShiftEnd(), a.getReopenCount());
         }
     }
 
     public record TodayResponse(@Schema(example = "WORKING") String state, AttendanceResponse record,
-                                ScheduleResponse schedule) {
+                                ScheduleResponse schedule,
+                                @Schema(description = "Đã ra ca nhưng còn trong giờ ca đã phân: được Vào ca lại") boolean canResume,
+                                @Schema(description = "Lý do không vào lại được (khi đã ra ca)") String resumeNote) {
     }
 
     public record MonthRow(Long userId, String fullName, Role role, String roleLabel,

@@ -12,6 +12,7 @@ import vn.aicf.mobile.common.BaseEntity;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 
 @Getter
 @Setter
@@ -46,4 +47,13 @@ public class Attendance extends BaseEntity {
 
     @Column(name = "worked_minutes")
     private Integer workedMinutes;
+
+    @Column(name = "shift_start")
+    private LocalTime shiftStart;
+
+    @Column(name = "shift_end")
+    private LocalTime shiftEnd;
+
+    @Column(name = "reopen_count", nullable = false)
+    private int reopenCount;
 }

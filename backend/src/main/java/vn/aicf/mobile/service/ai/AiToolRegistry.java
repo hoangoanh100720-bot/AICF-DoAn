@@ -192,7 +192,7 @@ public class AiToolRegistry {
         m.put("name", p.name());
         m.put("price", p.price());
         m.put("description", p.description());
-        m.put("available", p.available());
+        m.put("available", p.available() && !p.soldOut());
         return m;
     }
 

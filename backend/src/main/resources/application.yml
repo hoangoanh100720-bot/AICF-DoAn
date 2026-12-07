@@ -39,6 +39,11 @@ spring:
     baseline-version: 0
     encoding: UTF-8
 
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 5MB
+
   jackson:
     serialization:
       write-dates-as-timestamps: false
@@ -53,22 +58,21 @@ springdoc:
 app:
   data-dir: ${APP_DATA_DIR:./data}
 
-  frontend-dir: ${APP_FRONTEND_DIR:../frontend/www}
-
   jwt:
     secret: ${APP_JWT_SECRET:}
     ttl-hours: 72
 
-  cors-origins: ${APP_CORS_ORIGINS:http://localhost,https://localhost,capacitor://localhost,http://localhost:8090,http://127.0.0.1:8090}
+  cors-origins: ${APP_CORS_ORIGINS:http://localhost,https://localhost,http://localhost:8090,http://127.0.0.1:8090}
 
   firebase:
     credentials-file: ${FIREBASE_CREDENTIALS:${app.data-dir}/firebase-service-account.json}
 
   ai:
     gemini-api-key: ${GEMINI_API_KEY:}
-    gemini-model: ${GEMINI_MODEL:gemini-3.6-flash}
+    # Bản lite: trả lời 1-4 giây; gemini-3.6-flash hay quá tải (503) và mất 30-70 giây, quá thời gian chờ của app
+    gemini-model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
 
-  seed-demo-users: ${APP_SEED_DEMO:true}
+  seed-demo-users: ${APP_SEED_DEMO:false}
 
 logging:
   level:

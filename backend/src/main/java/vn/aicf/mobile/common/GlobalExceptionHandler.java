@@ -12,6 +12,9 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.List;
@@ -36,10 +39,20 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class,
-            MissingServletRequestParameterException.class})
+            MissingServletRequestParameterException.class, MissingServletRequestPartException.class})
     public ResponseEntity<ApiError> handleUnreadable(Exception e) {
         return ResponseEntity.badRequest()
                 .body(ApiError.of(400, "Bad Request", "Không đọc được dữ liệu gửi lên (sai định dạng hoặc thiếu tham số)"));
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiError> handleTooLarge(MaxUploadSizeExceededException e) {
+        return ResponseEntity.badRequest().body(ApiError.of(400, "Bad Request", "Ảnh lớn quá 5 MB, hãy chọn ảnh khác"));
+    }
+
+    @ExceptionHandler(MultipartException.class)
+    public ResponseEntity<ApiError> handleMultipart(MultipartException e) {
+        return ResponseEntity.badRequest().body(ApiError.of(400, "Bad Request", "Không đọc được file gửi lên, hãy chọn lại ảnh"));
     }
 
     @ExceptionHandler(AccessDeniedException.class)

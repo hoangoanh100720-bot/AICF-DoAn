@@ -9,6 +9,7 @@ import vn.aicf.mobile.domain.Attendance;
 import vn.aicf.mobile.domain.Perm;
 import vn.aicf.mobile.domain.Role;
 import vn.aicf.mobile.domain.User;
+import vn.aicf.mobile.domain.WorkSchedule;
 import vn.aicf.mobile.repository.AttendanceRepository;
 import vn.aicf.mobile.repository.StaffRequestRepository;
 import vn.aicf.mobile.repository.UserRepository;
@@ -46,31 +47,74 @@ public class AttendanceService {
     private final StaffRequestRepository requests;
     private final UserRepository users;
     private final SettingsService settings;
+    private final NotificationService notifications;
 
     public AttendanceService(AttendanceRepository records, WorkScheduleRepository schedules,
-                             StaffRequestRepository requests, UserRepository users, SettingsService settings) {
+                             StaffRequestRepository requests, UserRepository users, SettingsService settings,
+                             NotificationService notifications) {
         this.records = records;
         this.schedules = schedules;
         this.requests = requests;
         this.users = users;
         this.settings = settings;
+        this.notifications = notifications;
     }
 
     @Transactional
     public TodayResponse checkIn(AuthUser me) {
         LocalDate today = LocalDate.now();
-        records.findByUserIdAndWorkDate(me.id(), today).ifPresent(a -> {
-            throw ApiException.conflict("Hôm nay bạn đã vào ca lúc " + a.getCheckIn().format(HM));
-        });
         LocalDateTime now = LocalDateTime.now().withNano(0);
+        WorkSchedule s = schedules.findByUserIdAndWorkDate(me.id(), today).orElse(null);
+        Attendance existing = records.findByUserIdAndWorkDate(me.id(), today).orElse(null);
+        if (existing != null) {
+            resume(me, existing, s, now);
+            return today(me);
+        }
         Attendance a = new Attendance();
         a.setUser(users.getReferenceById(me.id()));
         a.setWorkDate(today);
         a.setCheckIn(now);
-        schedules.findByUserIdAndWorkDate(me.id(), today)
-                .ifPresent(s -> a.setLateMinutes(overGrace(minutes(s.getStartTime(), now.toLocalTime()))));
+        if (s != null) {
+            a.setShiftStart(s.getStartTime());
+            a.setShiftEnd(s.getEndTime());
+            a.setLateMinutes(overGrace(minutes(s.getStartTime(), now.toLocalTime())));
+        }
         records.save(a);
         return today(me);
+    }
+
+    // Bấm nhầm Ra ca: vào lại được nếu hôm nay có ca trong lịch và chưa hết giờ ca. Khoảng thời gian đã ra
+    // cộng vào phút nghỉ (không tính công), quản lý được báo để tránh lạm dụng.
+    private void resume(AuthUser me, Attendance a, WorkSchedule s, LocalDateTime now) {
+        if (a.getCheckOut() == null) {
+            throw ApiException.conflict("Hôm nay bạn đã vào ca lúc " + a.getCheckIn().format(HM));
+        }
+        String blocked = resumeBlocked(a, s, now.toLocalTime());
+        if (blocked != null) {
+            throw ApiException.conflict(blocked);
+        }
+        String out = a.getCheckOut().format(HM);
+        a.setBreakMinutes(a.getBreakMinutes() + (int) Duration.between(a.getCheckOut(), now).toMinutes());
+        a.setCheckOut(null);
+        a.setWorkedMinutes(null);
+        a.setEarlyMinutes(0);
+        a.setReopenCount(a.getReopenCount() + 1);
+        a.setShiftStart(s.getStartTime());
+        a.setShiftEnd(s.getEndTime());
+        notifications.notifyPerm(Perm.HR_MANAGE, me.id(), "Vào ca lại · " + me.fullName(),
+                me.fullName() + " bấm Ra ca lúc " + out + " rồi vào ca lại lúc " + now.format(HM) + " (ca "
+                        + s.getStartTime().format(HM) + " – " + s.getEndTime().format(HM) + "). Khoảng giữa không tính công.", null);
+    }
+
+    private static String resumeBlocked(Attendance a, WorkSchedule s, LocalTime now) {
+        String out = "Bạn đã ra ca lúc " + a.getCheckOut().format(HM);
+        if (s == null) {
+            return out + ". Hôm nay bạn không có ca trong lịch nên không vào lại được, hãy báo quản lý.";
+        }
+        if (!now.isBefore(s.getEndTime())) {
+            return out + ", ca của bạn đã hết lúc " + s.getEndTime().format(HM) + " nên không vào lại được.";
+        }
+        return null;
     }
 
     @Transactional
@@ -94,8 +138,11 @@ public class AttendanceService {
         }
         a.setCheckOut(now);
         a.setWorkedMinutes(Math.max(0, (int) Duration.between(a.getCheckIn(), now).toMinutes() - a.getBreakMinutes()));
-        schedules.findByUserIdAndWorkDate(me.id(), a.getWorkDate())
-                .ifPresent(s -> a.setEarlyMinutes(overGrace(minutes(now.toLocalTime(), s.getEndTime()))));
+        schedules.findByUserIdAndWorkDate(me.id(), a.getWorkDate()).ifPresent(s -> {
+            a.setShiftStart(s.getStartTime());
+            a.setShiftEnd(s.getEndTime());
+            a.setEarlyMinutes(overGrace(minutes(now.toLocalTime(), s.getEndTime())));
+        });
         return today(me);
     }
 
@@ -103,9 +150,11 @@ public class AttendanceService {
     public TodayResponse today(AuthUser me) {
         LocalDate today = LocalDate.now();
         Attendance a = records.findByUserIdAndWorkDate(me.id(), today).orElse(null);
-        ScheduleResponse s = schedules.findByUserIdAndWorkDate(me.id(), today).map(ScheduleResponse::of).orElse(null);
+        WorkSchedule s = schedules.findByUserIdAndWorkDate(me.id(), today).orElse(null);
         String state = a == null ? "NOT_IN" : a.getCheckOut() != null ? "DONE" : a.getBreakStart() != null ? "ON_BREAK" : "WORKING";
-        return new TodayResponse(state, a == null ? null : AttendanceResponse.of(a), s);
+        String blocked = "DONE".equals(state) ? resumeBlocked(a, s, LocalTime.now()) : null;
+        return new TodayResponse(state, a == null ? null : AttendanceResponse.of(a), s == null ? null : ScheduleResponse.of(s),
+                "DONE".equals(state) && blocked == null, blocked);
     }
 
     @Transactional(readOnly = true)

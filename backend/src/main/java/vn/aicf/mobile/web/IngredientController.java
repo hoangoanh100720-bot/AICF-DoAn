@@ -48,7 +48,9 @@ public class IngredientController extends CrudController<IngredientRequest, Ingr
     }
 
     @PostMapping("/{id}/adjust")
-    @Operation(summary = "Kiểm kho: đặt tồn kho = số đếm thực tế, ghi lại chênh lệch (INVENTORY_MANAGE)")
+    @Operation(summary = "Kiểm kho: đặt tồn kho = số đếm thực tế, ghi lại chênh lệch (INVENTORY_MANAGE)",
+            description = "note = lý do chênh lệch (bắt buộc). Lịch sử ghi \"Thiếu / Dư x (máy a, đếm b): lý do\". "
+                    + "Lệch từ 10% trở lên thì báo chủ quán và người có quyền kho. Số đếm bằng số trên máy -> 400.")
     public IngredientResponse adjust(@AuthenticationPrincipal AuthUser me, @PathVariable Long id, @Valid @RequestBody AdjustRequest r) {
         return inventory.adjustStock(me, id, r.actualStock(), r.note());
     }

@@ -1,64 +1,48 @@
 apply plugin: 'com.android.application'
 
 android {
-    namespace = "vn.aicf.mobile"
-    compileSdk = rootProject.ext.compileSdkVersion
+    namespace = 'vn.aicf.mobile'
+    compileSdk = 36
+
     defaultConfig {
-        applicationId "vn.aicf.mobile"
-        minSdkVersion rootProject.ext.minSdkVersion
-        targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
-        aaptOptions {
-            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
-        }
+        applicationId 'vn.aicf.mobile'
+        minSdk 28
+        // 34: Android 15+ ép vẽ tràn dưới thanh trạng thái khi targetSdk >= 35, làm thanh tiêu đề che nội dung
+        targetSdk 34
+        versionCode 2
+        versionName '2.0'
     }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
     buildTypes {
         release {
             minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
-    }
-}
-
-repositories {
-    flatDir{
-        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
     }
 }
 
 dependencies {
-    implementation fileTree(include: ['*.jar'], dir: 'libs')
-    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
-    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
-    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
-    implementation project(':capacitor-android')
-    implementation project(':capacitor-cordova-android-plugins')
+    implementation 'androidx.appcompat:appcompat:1.7.1'
+    implementation 'com.google.android.material:material:1.12.0'
+    implementation 'androidx.recyclerview:recyclerview:1.4.0'
+    implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
+    implementation 'com.squareup.retrofit2:retrofit:2.11.0'
+    implementation 'com.squareup.retrofit2:converter-gson:2.11.0'
+    implementation 'com.github.bumptech.glide:glide:4.16.0'
+    implementation 'com.google.zxing:core:3.5.3'
+    implementation 'com.google.firebase:firebase-messaging:25.0.1'
 }
 
-apply from: 'capacitor.build.gradle'
-
-// cordova.js / cordova_plugins.js: 2 file rỗng Capacitor cần có trong assets/public.
-def webDir = file('../../www')
-def publicDir = file('src/main/assets/public')
-tasks.register('copyWebAssets', Sync) {
-    from(webDir) { exclude 'build/**', '.gradle/**' }
-    into publicDir
-    preserve { include 'cordova.js', 'cordova_plugins.js' }
-    doLast {
-        ['cordova.js', 'cordova_plugins.js'].each { n ->
-            def f = new File(publicDir, n)
-            if (!f.exists()) f.text = ''
-        }
-    }
+// Chỉ cần bấm ▶ app trong Android Studio: build app sẽ tự bật backend nếu chưa chạy (build bằng dòng lệnh thì không)
+if (providers.gradleProperty('android.injected.invoked.from.ide').isPresent()) {
+    tasks.matching { it.name == 'assembleDebug' }.configureEach { dependsOn ':backend:batBackend' }
 }
-preBuild.dependsOn 'copyWebAssets'
 
-try {
-    def servicesJSON = file('google-services.json')
-    if (servicesJSON.text) {
-        apply plugin: 'com.google.gms.google-services'
-    }
-} catch(Exception e) {
-    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+// Không có google-services.json thì app vẫn chạy, chỉ không có thông báo đẩy
+if (file('google-services.json').exists()) {
+    apply plugin: 'com.google.gms.google-services'
 }
