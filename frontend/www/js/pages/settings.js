@@ -3,7 +3,7 @@
  *  - Thông tin quán: PUT /api/settings/shop (tên quán hiện trên thanh trên + màn đăng nhập; giờ mở cửa -> nhãn "Đang mở cửa")
  *  - Tài khoản nhận tiền (VietQR): PUT /api/settings/bank -> màn Thanh toán hiện mã QR chuyển khoản đúng số tiền
  *    (đã nối SePay: nút "Lấy tài khoản đã liên kết trên SePay" gửi {fromSePay: true})
- *  - SePay: PUT /api/settings/sepay (API Token / khóa webhook) -> tiền chuyển khoản về thì app tự báo "Đã thu"
+ *  - SePay: PUT /api/settings/sepay (API Token) -> tiền chuyển khoản về thì app tự báo "Đã thu"
  *  - Trợ lý AI: chọn Gemini / Claude, model, khóa API (PUT /api/settings/ai). Máy chủ không bao giờ trả lại khóa,
  *    chỉ cho biết đã nhập hay chưa; để trống ô khóa = giữ khóa cũ.
  */
@@ -111,18 +111,14 @@ function bankSection(bank, sepay, reload) {
 
 /**
  * SePay: tự xác nhận "đã thu" khi tiền chuyển khoản về (hướng dẫn từng bước: docs/Huong-dan-SePay.md).
- * 2 khóa bí mật, máy chủ không trả lại - ô để trống = giữ nguyên.
+ * Chỉ cần API Token (máy chủ hỏi SePay, chạy được cả ở localhost); máy chủ không trả lại token - ô để trống = giữ nguyên.
  */
 function sepaySection(st, reload) {
   const fields = [
     { name: 'apiToken', label: 'API Token SePay', type: 'password', autocomplete: 'off',
       hint: st.apiTokenSet ? '✓ Đã có token - để trống để giữ nguyên' : 'my.sepay.vn → Cấu hình công ty → API Access → + Thêm API' },
-    { name: 'webhookKey', label: 'Khóa webhook (API Key)', type: 'password', autocomplete: 'off',
-      hint: st.webhookKeySet ? '✓ Đã có khóa - để trống để giữ nguyên' : 'Chỉ cần khi dùng webhook: khóa nhập ở bước Bảo mật → API Key' },
   ];
-  const on = st.apiTokenSet || st.webhookKeySet;
-  const webhookUrl = location.protocol.startsWith('http') && location.hostname !== 'localhost'
-    ? location.origin + st.webhookPath : '<địa chỉ công khai của máy chủ>' + st.webhookPath;
+  const on = st.apiTokenSet;
   const form = section('Tự xác nhận chuyển khoản (SePay)', fields, {}, async (data) => {
     await settingsRepo.updateSepay(data);
     toast('Đã lưu SePay. Tài khoản nhận tiền lấy theo SePay; thu Chuyển khoản sẽ tự báo khi tiền về.', 'ok');
@@ -136,8 +132,7 @@ function sepaySection(st, reload) {
     } }, 'Tắt SePay'));
   }
   return h('div', null, form, h('div', { class: 'st-alert ' + (on ? 'ok' : 'info') }, h('span', null, on
-    ? 'SePay đang bật' + (st.apiTokenSet ? ' (API Token: app hỏi SePay 4 giây 1 lần)' : '')
-      + (st.webhookKeySet ? ' · Webhook URL: ' + webhookUrl : '') + '.'
+    ? 'SePay đang bật: lúc hiện mã QR, app hỏi SePay 4 giây 1 lần, tiền về đủ thì tự ghi đã thu.'
     : 'Chưa nối SePay: nhân viên tự kiểm tra tiền về rồi bấm xác nhận.')));
 }
 

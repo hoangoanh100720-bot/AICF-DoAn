@@ -28,7 +28,7 @@ class SystemApiTest extends ApiTestBase {
         for (JsonNode path : doc.path("paths")) {
             ops += path.size();
         }
-        assertThat(ops).isEqualTo(97);   // 71 + 3 phân quyền + 6 ca & két + 7 chấm công + 9 nhân sự + 1 báo cáo vận hành
+        assertThat(ops).isEqualTo(96);   // 70 (đã bỏ webhook SePay) + 3 phân quyền + 6 ca & két + 7 chấm công + 9 nhân sự + 1 báo cáo vận hành
         assertThat(doc.path("tags").size()).isEqualTo(17);   // + 14. Phân quyền, 15. Ca làm & két, 16. Chấm công, 17. Nhân sự
         JsonNode list = doc.path("paths").path("/api/products").path("get");
         assertThat(list.path("summary").asText()).isEqualTo("Lấy danh sách món");

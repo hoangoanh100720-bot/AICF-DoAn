@@ -10,7 +10,6 @@ import vn.aicf.mobile.common.ApiException;
 import vn.aicf.mobile.web.dto.OrderDtos.OrderResponse;
 import vn.aicf.mobile.web.dto.SePayDtos.PaymentCheck;
 import vn.aicf.mobile.web.dto.SePayDtos.SePaySettings;
-import vn.aicf.mobile.web.dto.SePayDtos.SePayWebhook;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -19,7 +18,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.text.Normalizer;
 import java.time.Duration;
 import java.time.Instant;
@@ -39,18 +37,14 @@ import java.util.concurrent.ConcurrentHashMap;
  * máy chủ tìm bill chưa thu có mã đơn nằm trong nội dung giao dịch và đủ số tiền -> ghi đã thu
  * ({@link OrderService#confirmTransfer}), nhân viên thấy ngay "Đã nhận tiền".
  *
- * <p>Máy chủ biết có giao dịch mới bằng 1 trong 2 cách (bật cả 2 cũng được, không ghi trùng):
- * <ol>
- *   <li><b>API Token (hỏi SePay)</b>: app đang hiện mã QR thì vài giây gọi {@link #check} 1 lần, máy chủ hỏi SePay
- *       "các giao dịch gần đây" ({@value #DEFAULT_API_URL}). Chạy được cả khi máy chủ ở localhost -> hợp để demo.</li>
- *   <li><b>Webhook (SePay báo)</b>: SePay tự POST giao dịch tới {@value #WEBHOOK_PATH} ({@link #handleWebhook}).
- *       Nhanh hơn nhưng máy chủ phải có địa chỉ Internet công khai (deploy, hoặc ngrok / cloudflared khi chạy ở máy).</li>
- * </ol>
+ * <p>Máy chủ biết có giao dịch mới bằng API Token: app đang hiện mã QR thì vài giây gọi {@link #check} 1 lần,
+ * máy chủ hỏi SePay "các giao dịch gần đây" ({@value #DEFAULT_API_URL}). Chọn cách này (không dùng webhook
+ * SePay gọi tới) vì chạy được cả khi máy chủ ở localhost / máy ảo, không cần địa chỉ Internet công khai,
+ * và không phải mở API công khai không có JWT.
  */
 @Service
 public class SePayService {
 
-    public static final String WEBHOOK_PATH = "/api/payments/sepay/webhook";
     static final String DEFAULT_API_URL = "https://my.sepay.vn/userapi/transactions/list";
     /** API v2 của SePay: danh sách tài khoản ngân hàng + tài khoản ảo (VA). */
     static final String DEFAULT_V2_URL = "https://userapi.sepay.vn/v2";
@@ -68,7 +62,7 @@ public class SePayService {
     private final String v2Url;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
 
-    /** Mã giao dịch SePay đã xử lý: webhook gửi lại, hoặc lần hỏi sau thấy lại giao dịch cũ -> bỏ qua. */
+    /** Mã giao dịch SePay đã xử lý: lần hỏi sau thấy lại giao dịch cũ -> bỏ qua. */
     private final Set<String> handled = ConcurrentHashMap.newKeySet();
     private Instant lastFetch = Instant.EPOCH;
     private String lastError;
@@ -86,14 +80,13 @@ public class SePayService {
     // ============================== Cài đặt ==============================
 
     public SePaySettings status() {
-        return new SePaySettings(!token().isBlank(), !webhookKey().isBlank(), WEBHOOK_PATH);
+        return new SePaySettings(!token().isBlank());
     }
 
-    /** Lưu cấu hình. Token mới được thử gọi SePay trước: sai token thì báo lỗi, không lưu. */
-    public SePaySettings update(String apiToken, String webhookKey, boolean clear) {
+    /** Lưu API Token. Token mới được thử gọi SePay trước: sai token thì báo lỗi, không lưu. */
+    public SePaySettings update(String apiToken, boolean clear) {
         if (clear) {
             settings.set(SettingsService.SEPAY_API_TOKEN, "");
-            settings.set(SettingsService.SEPAY_WEBHOOK_KEY, "");
             return status();
         }
         if (apiToken != null && !apiToken.isBlank()) {
@@ -109,9 +102,6 @@ public class SePayService {
                 log.info("Chưa lấy được tài khoản ngân hàng từ SePay: {}", e.getMessage());
             }
         }
-        if (webhookKey != null && !webhookKey.isBlank()) {
-            settings.set(SettingsService.SEPAY_WEBHOOK_KEY, webhookKey.trim());
-        }
         return status();
     }
 
@@ -119,36 +109,7 @@ public class SePayService {
         return settings.get(SettingsService.SEPAY_API_TOKEN, "");
     }
 
-    private String webhookKey() {
-        return settings.get(SettingsService.SEPAY_WEBHOOK_KEY, "");
-    }
-
-    // ============================== Cách 2: SePay gọi tới (webhook) ==============================
-
-    /**
-     * SePay báo có giao dịch. Header phải là {@code Authorization: Apikey <khóa>} đúng khóa chủ quán đã cài
-     * (chọn kiểu bảo mật "API Key" khi tạo webhook trên my.sepay.vn) - không thì ai cũng gửi được "tiền đã về" giả.
-     */
-    public void handleWebhook(String authorization, SePayWebhook tx) {
-        String key = webhookKey();
-        if (key.isBlank()) {
-            throw ApiException.forbidden("Quán chưa cài khóa webhook SePay (Cài đặt quán → SePay)");
-        }
-        String sent = authorization == null ? "" : authorization.trim();
-        if (sent.regionMatches(true, 0, "Apikey ", 0, 7)) {
-            sent = sent.substring(7).trim();
-        }
-        if (!MessageDigest.isEqual(sent.getBytes(StandardCharsets.UTF_8), key.getBytes(StandardCharsets.UTF_8))) {
-            throw ApiException.unauthorized("Sai khóa webhook SePay");
-        }
-        if (tx == null || tx.id() == null || !"in".equalsIgnoreCase(tx.transferType()) || tx.transferAmount() == null) {
-            return;   // tiền ra / dữ liệu thiếu: không liên quan thu tiền
-        }
-        String content = (tx.content() == null ? "" : tx.content()) + " " + (tx.code() == null ? "" : tx.code());
-        process(String.valueOf(tx.id()), content, tx.transferAmount(), tx.referenceCode());
-    }
-
-    // ============================== Cách 1: máy chủ hỏi SePay (API Token) ==============================
+    // ============================== Hỏi SePay tiền về chưa ==============================
 
     /**
      * App gọi khi đang hiện mã QR của bill: bill đã thu chưa? Có API Token thì hỏi SePay các giao dịch
@@ -156,14 +117,12 @@ public class SePayService {
      */
     public PaymentCheck check(Long orderId) {
         OrderResponse o = orders.get(orderId);
-        boolean auto = !token().isBlank() || !webhookKey().isBlank();
+        boolean auto = !token().isBlank();
         if (o.paid()) {
             return new PaymentCheck(true, auto, "Đã nhận tiền", o);
         }
-        if (token().isBlank()) {
-            return new PaymentCheck(false, auto, auto
-                    ? "Đang chờ SePay báo tiền về…"
-                    : "Chưa nối SePay: kiểm tra tiền về rồi bấm xác nhận", o);
+        if (!auto) {
+            return new PaymentCheck(false, false, "Chưa nối SePay: kiểm tra tiền về rồi bấm xác nhận", o);
         }
         String error = pollSePay();
         o = orders.get(orderId);

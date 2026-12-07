@@ -92,7 +92,7 @@ curl -X POST http://localhost:8090/api/auth/login -H "Content-Type: application/
 | 🔑 | `POST /api/orders/{id}/items` | Gọi thêm món `{items:[…], requestId?}`; bill đã pha xong quay về `NEW` để quầy thấy món mới, các món cũ giữ trạng thái riêng (`items[].stage`). Gửi lại cùng `requestId` → không thêm lần 2 |
 | 🔑 | `DELETE /api/orders/{id}/items/{itemId}` | Bớt món gọi nhầm: chỉ món **chưa pha** (`stage = PENDING`), bill còn `NEW`, chưa thu tiền. Món đã pha / đã mang ra → 409 |
 | 🔑 | `PATCH /api/orders/{id}/status` | `{status, cancelReason}`: `NEW → PREPARING → READY → SERVED`, hoặc `CANCELLED` (**bắt buộc** `cancelReason`, thiếu → 400). Nhân viên chỉ hủy bill chưa có món nào pha; quản lý / chủ quán hủy mọi bill chưa thu tiền |
-| 🔑 | `POST /api/orders/{id}/pay` | Thu tiền `{paymentMethod: CASH\|BANK_TRANSFER\|E_WALLET, amountReceived?, expectedTotal?}` → `changeAmount` (tiền thối). `expectedTotal` = tổng app đang hiện; khác tổng hiện tại (vừa có người thêm / bớt món) → 409 |
+| 🔑 | `POST /api/orders/{id}/pay` | Thu tiền `{paymentMethod: CASH\|BANK_TRANSFER, amountReceived?, expectedTotal?}` (trả bằng ví MoMo / ZaloPay = quét mã VietQR = `BANK_TRANSFER`) → `changeAmount` (tiền thối). `expectedTotal` = tổng app đang hiện; khác tổng hiện tại (vừa có người thêm / bớt món) → 409 |
 | 🔑 | `GET /api/orders/{id}/vietqr` | **Mã VietQR** chuyển khoản đúng số tiền: `{amount, bankName, accountNo, accountName, content, payload, svg}`. `content` = mã đơn không dấu; `payload` = chuỗi EMVCo / NAPAS; `svg` = ảnh mã QR. 409 nếu đã thu tiền / đã hủy / chưa cài tài khoản nhận tiền |
 
 Vòng đời: bill **hoàn tất** (`COMPLETED`, bàn trống lại) khi đã phục vụ (`SERVED`) **và** đã thu tiền – máy chủ tự chuyển, không ai chuyển tay.
@@ -211,24 +211,19 @@ POST /api/orders
 
 Thành tiền = (`unitPrice` + `optionsPrice`) × `quantity`. Quầy bấm "Xong" → trừ kho cả công thức món **và** nguyên liệu của topping (vd 30 g trân châu × 2). Trợ lý AI có công cụ `get_options`.
 
-## 13. Thanh toán SePay – tự xác nhận chuyển khoản (4 API)
+## 13. Thanh toán SePay – tự xác nhận chuyển khoản (3 API)
 
-Mã VietQR (`GET /api/orders/{id}/vietqr`) đã có sẵn số tiền + nội dung = mã đơn. SePay theo dõi tài khoản ngân hàng của quán; tiền về có **nội dung chứa mã đơn chưa thu** và **đủ số tiền** → máy chủ tự ghi đã thu bằng `BANK_TRANSFER` (cả quán nhận thông báo "Đã nhận chuyển khoản"). Chuyển thiếu → không ghi, báo chủ quán / quản lý. Hướng dẫn cài từng bước: [Huong-dan-SePay.md](Huong-dan-SePay.md).
+Mã VietQR (`GET /api/orders/{id}/vietqr`) đã có sẵn số tiền + nội dung = mã đơn. SePay theo dõi tài khoản ngân hàng của quán; tiền về có **nội dung chứa mã đơn chưa thu** và **đủ số tiền** → máy chủ tự ghi đã thu bằng `BANK_TRANSFER` (cả quán nhận thông báo "Đã nhận chuyển khoản"). Chuyển thiếu → không ghi, báo chủ quán / quản lý. Máy chủ **tự hỏi SePay bằng API Token** (không dùng webhook SePay gọi tới: webhook cần địa chỉ Internet công khai, API Token chạy được cả ở `localhost`). Hướng dẫn cài từng bước: [Huong-dan-SePay.md](Huong-dan-SePay.md).
 
 | | API | Mô tả |
 |---|---|---|
-| 🌐 | `POST /api/payments/sepay/webhook` | **SePay gọi tới** khi có giao dịch. Không dùng JWT mà header `Authorization: Apikey <khóa webhook>`. Trả `{"success": true}`; sai khóa → 401, chưa cài khóa → 403. Gửi lại cùng giao dịch không ghi 2 lần |
-| 🔑 | `POST /api/payments/sepay/check/{orderId}` | App hỏi (4 giây 1 lần khi đang hiện mã QR): `{paid, autoConfirm, message, order}`. Có API Token thì máy chủ hỏi SePay `GET https://my.sepay.vn/userapi/transactions/list` (tối đa 1 lần / 3 giây) rồi đối chiếu |
-| 👑 | `GET /api/settings/sepay` | `{apiTokenSet, webhookKeySet, webhookPath}` (không trả khóa) |
-| 👑 | `PUT /api/settings/sepay` | `{apiToken?, webhookKey?, clear?}` – ô trống = giữ nguyên; `clear: true` = tắt SePay. Token mới được thử gọi SePay trước khi lưu (sai → 400) |
+| 🔑 | `POST /api/payments/sepay/check/{orderId}` | App hỏi (4 giây 1 lần khi đang hiện mã QR): `{paid, autoConfirm, message, order}`. Có API Token thì máy chủ hỏi SePay `GET https://my.sepay.vn/userapi/transactions/list` (tối đa 1 lần / 3 giây) rồi đối chiếu; mỗi giao dịch chỉ xử lý 1 lần. Chưa có token → `autoConfirm: false` (nhân viên tự xác nhận) |
+| 👑 | `GET /api/settings/sepay` | `{apiTokenSet}` (không trả token) |
+| 👑 | `PUT /api/settings/sepay` | `{apiToken?, clear?}` – ô trống = giữ nguyên; `clear: true` = tắt SePay. Token mới được thử gọi SePay trước khi lưu (sai → 400); lưu xong tự lấy tài khoản đã liên kết trên SePay làm tài khoản nhận tiền |
 
 ```json
-POST /api/payments/sepay/webhook          (SePay gửi)
-Authorization: Apikey khoa-bi-mat-cua-quan
-{ "id": 92704, "gateway": "Vietcombank", "transactionDate": "2026-12-03 10:15:00", "accountNumber": "0123456789",
-  "code": null, "content": "MBVCB.123 DH202612030007 CT tu NGUYEN VAN A", "transferType": "in",
-  "transferAmount": 103000, "accumulated": 5103000, "referenceCode": "FT26337123456" }
-→ 200 { "success": true }
+POST /api/payments/sepay/check/15          (app hỏi, đang hiện mã QR)
+→ 200 { "paid": true, "autoConfirm": true, "message": "Đã nhận tiền", "order": { "id": 15, "paid": true, "paymentMethod": "BANK_TRANSFER", ... } }
 ```
 
 Đối chiếu nội dung: bỏ dấu, không phân biệt hoa thường, bỏ qua `-` `.` và chữ ngân hàng tự thêm; sau mã đơn không được là chữ số (đơn `…-1000` không khớp nhầm giao dịch của đơn `…-10007`).

@@ -71,8 +71,6 @@ public class SecurityConfig {
                         // Trình duyệt gửi OPTIONS trước request khác nguồn (CORS preflight)
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/api/auth/**", "/api/health", "/api/shop").permitAll()
-                        // SePay gọi tới không có JWT: SePayService tự kiểm tra khóa webhook (Authorization: Apikey ...)
-                        .requestMatchers(HttpMethod.POST, "/api/payments/sepay/webhook").permitAll()
                         // Công thức món nằm dưới /api/products nhưng thuộc việc KHO -> khai báo TRƯỚC luật thực đơn
                         // (Spring xét luật từ trên xuống, gặp luật khớp đầu tiên thì dừng)
                         .requestMatchers(HttpMethod.PUT, "/api/products/*/recipe").hasAuthority("PERM_INVENTORY_MANAGE")

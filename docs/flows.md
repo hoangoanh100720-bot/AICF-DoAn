@@ -356,7 +356,7 @@ sequenceDiagram
     participant DB as SQLite
 
     P->>UI: bill Bàn 03 → "Thu tiền 103.000đ"
-    UI->>UI: chọn Tiền mặt / Chuyển khoản / Ví điện tử
+    UI->>UI: chọn Tiền mặt / Chuyển khoản (VietQR: app ngân hàng, MoMo, ZaloPay)
     P->>UI: Tiền mặt: bấm nhanh "200.000"
     UI->>UI: hiện "Tiền thối: 97.000đ" (tính ngay trên máy)
     P->>UI: "Xác nhận đã thu"

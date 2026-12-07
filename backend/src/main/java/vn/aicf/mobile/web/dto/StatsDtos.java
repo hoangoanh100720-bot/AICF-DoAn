@@ -22,7 +22,7 @@ public final class StatsDtos {
      *
      * @param revenue         doanh thu ngày (đơn đã thu tiền trong ngày, không tính đơn hủy)
      * @param cashRevenue     phần thu bằng tiền mặt (đối chiếu tiền trong két)
-     * @param transferRevenue phần thu bằng chuyển khoản + ví điện tử
+     * @param transferRevenue phần thu bằng chuyển khoản (mã VietQR)
      * @param paidCount       số bill đã thu tiền trong ngày
      * @param orderCount      tổng số đơn mở trong ngày
      * @param completedCount  số đơn hoàn tất

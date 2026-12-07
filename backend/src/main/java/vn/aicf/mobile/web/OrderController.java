@@ -128,7 +128,7 @@ public class OrderController {
 
     @PostMapping("/{id}/pay")
     @PreAuthorize("hasAuthority('PERM_PAYMENT')")
-    @Operation(summary = "Thu tiền bill (tiền mặt / chuyển khoản / ví điện tử) (quyền PAYMENT)",
+    @Operation(summary = "Thu tiền bill (tiền mặt / chuyển khoản) (quyền PAYMENT)",
             description = "Tiền mặt: gửi amountReceived để máy chủ tính changeAmount (tiền thối). Gửi expectedTotal = tổng đang "
                     + "hiện trên app: bill vừa bị thêm / bớt món thì trả 409. Thu tiền rồi thì không hủy được. "
                     + "Tiền mặt cần đang có ca mở (POST /api/shifts/open), chưa mở ca -> 409.")

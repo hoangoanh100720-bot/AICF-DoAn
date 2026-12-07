@@ -30,9 +30,8 @@ public class SettingsService {
     public static final String BANK_NAME = "bank.name";
     public static final String BANK_ACCOUNT = "bank.account";
     public static final String BANK_HOLDER = "bank.holder";
-    // SePay: tự xác nhận "đã thu" khi tiền chuyển khoản về (2 khóa bí mật, không bao giờ trả lại cho app)
+    // SePay: tự xác nhận "đã thu" khi tiền chuyển khoản về (API Token bí mật, không bao giờ trả lại cho app)
     public static final String SEPAY_API_TOKEN = "sepay.api_token";
-    public static final String SEPAY_WEBHOOK_KEY = "sepay.webhook_key";
 
     private final AppSettingRepository repository;
 

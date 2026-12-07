@@ -78,7 +78,7 @@ export const NEXT_STEP = {
   READY: { status: 'SERVED', label: 'Đã mang ra', kind: 'ok' },
 };
 
-export const PAYMENT_LABEL = { CASH: 'Tiền mặt', BANK_TRANSFER: 'Chuyển khoản', E_WALLET: 'Ví điện tử' };
+export const PAYMENT_LABEL = { CASH: 'Tiền mặt', BANK_TRANSFER: 'Chuyển khoản' };
 /** 6 vai trò (giống AICF), thứ tự = thứ tự hiện trong danh sách / ô chọn.                    [Khối 2 - TV1] */
 export const ROLE_LABEL = {
   ADMIN: 'Chủ quán', MANAGER: 'Quản lý', CASHIER: 'Thu ngân',

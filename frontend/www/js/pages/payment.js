@@ -1,8 +1,9 @@
 /**
  * THANH TOÁN 1 BILL (hộp thoại tràn màn hình) - giống màn Thanh toán của app nhân viên AICF:
- * số tiền to ở trên, chọn cách trả (Tiền mặt / Chuyển khoản / Ví điện tử), tiền mặt có ô "tiền khách đưa"
+ * số tiền to ở trên, chọn cách trả (Tiền mặt / Chuyển khoản), tiền mặt có ô "tiền khách đưa"
  * + nút nhanh (Đủ tiền, 50.000, 100.000...) và tự tính tiền thối.
- * Chuyển khoản: hiện mã VietQR đúng số tiền của bill (GET /api/orders/{id}/vietqr). Quán đã nối SePay thì 4 giây
+ * Chuyển khoản: hiện mã VietQR đúng số tiền của bill (GET /api/orders/{id}/vietqr); app ngân hàng và ví MoMo / ZaloPay
+ * đều quét được nên không cần cách trả "ví điện tử" riêng. Quán đã nối SePay thì 4 giây
  * hỏi 1 lần POST /api/payments/sepay/check/{id}: tiền về đủ thì máy chủ ghi đã thu, hộp tự sang màn "Đã thu tiền".
  * Mẫu Strategy: mỗi cách trả là 1 đối tượng tự vẽ phần nhập riêng và tự tạo dữ liệu gửi lên (POST /api/orders/{id}/pay).
  * Thêm cách trả mới = thêm 1 phần tử vào METHODS, không sửa luồng chung.
@@ -53,7 +54,7 @@ const METHODS = [
     id: 'BANK_TRANSFER',
     label: 'Chuyển khoản',
     icon: 'card',
-    // Mã VietQR có sẵn số tiền + nội dung (mã đơn): khách quét bằng app ngân hàng bất kỳ, không gõ nhầm số tiền.
+    // Mã VietQR có sẵn số tiền + nội dung (mã đơn): khách quét bằng app ngân hàng hoặc ví MoMo / ZaloPay, không gõ nhầm số tiền.
     // Tải mã khi nhân viên chọn cách trả này (onShow), chỉ tải 1 lần.
     // Quán đã nối SePay: vài giây hỏi máy chủ 1 lần "tiền về chưa" -> tiền về đủ thì tự sang màn "Đã thu tiền".
     pane: (total, order, ctx) => {
@@ -98,7 +99,7 @@ const METHODS = [
               h('p', { class: 'st-qr-bank' }, h('strong', null, qr.bankName || 'Ngân hàng ' + qr.bankBin), ' · ', qr.accountNo),
               qr.accountName ? h('p', { class: 'note' }, qr.accountName) : null,
               h('p', { class: 'st-qr-info' }, 'Số tiền ', h('strong', null, money(qr.amount)), ' · Nội dung ', h('strong', null, qr.content)),
-              h('p', { class: 'note' }, 'Khách mở app ngân hàng → Quét QR → xác nhận. Quán đã nối SePay thì app tự báo khi tiền về; '
+              h('p', { class: 'note' }, 'Khách mở app ngân hàng hoặc ví MoMo / ZaloPay → Quét QR → xác nhận. Quán đã nối SePay thì app tự báo khi tiền về; '
                 + 'chưa nối thì thấy tiền về đúng số tiền và nội dung rồi mới bấm xác nhận bên dưới.'));
             poll();
           } catch (e) {
@@ -111,15 +112,6 @@ const METHODS = [
         body: () => ({ method: 'BANK_TRANSFER', amountReceived: null }),
       };
     },
-  },
-  {
-    id: 'E_WALLET',
-    label: 'Ví điện tử',
-    icon: 'phone',
-    pane: () => ({
-      el: h('div', { class: 'st-pane' }, h('p', { class: 'note' }, 'Khách quét mã MoMo / ZaloPay của quán. Kiểm tra tiền đã về rồi bấm xác nhận.')),
-      body: () => ({ method: 'E_WALLET', amountReceived: null }),
-    }),
   },
 ];
 
