@@ -18,13 +18,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * MÃ VIETQR thanh toán chuyển khoản - tạo NGAY TRÊN MÁY CHỦ, không gọi dịch vụ ngoài.
- *
- * <p>VietQR là chuẩn QR chuyển khoản liên ngân hàng của NAPAS, dựa trên chuẩn EMVCo (giống mã QR trên hóa đơn
- * siêu thị). Mọi app ngân hàng ở Việt Nam đều quét được; mã của mỗi bill đã có SẴN số tiền và nội dung (mã đơn),
- * khách chỉ việc bấm xác nhận -> không gõ nhầm số tiền / số tài khoản.
- *
- * <p>Nội dung mã là chuỗi các trường "ID (2 số) + độ dài (2 số) + giá trị":
+ * VietQR (NAPAS, chuẩn EMVCo): chuỗi các trường "ID (2 số) + độ dài (2 số) + giá trị".
  * <pre>
  *   00 02 01                        phiên bản dữ liệu
  *   01 02 12                        12 = mã ĐỘNG (dùng cho 1 giao dịch, có số tiền)
@@ -38,7 +32,6 @@ import java.util.Map;
  *   62 .. [08 .. DH202611040007]    nội dung chuyển khoản
  *   63 04 XXXX                      mã kiểm tra CRC16 của toàn bộ chuỗi phía trước
  * </pre>
- * Sau đó dùng thư viện ZXing biến chuỗi thành ma trận QR và vẽ ra ảnh SVG (ảnh vector, nét ở mọi cỡ màn hình).
  */
 @Service
 public class VietQrService {
@@ -52,7 +45,6 @@ public class VietQrService {
         this.settings = settings;
     }
 
-    /** Tài khoản nhận tiền chủ quán đã cài (Cài đặt quán -> Tài khoản nhận tiền). */
     public BankSettings bank() {
         String bin = settings.get(SettingsService.BANK_BIN, "");
         String account = settings.get(SettingsService.BANK_ACCOUNT, "");
@@ -60,7 +52,6 @@ public class VietQrService {
                 settings.get(SettingsService.BANK_HOLDER, ""), !bin.isBlank() && !account.isBlank());
     }
 
-    /** Mã VietQR cho 1 bill chưa thu tiền. */
     public VietQrResponse forOrder(OrderResponse o) {
         if (o.paid()) {
             throw ApiException.conflict("Đơn " + o.code() + " đã thu tiền rồi");
@@ -78,9 +69,6 @@ public class VietQrService {
                 content, payload, svg(payload));
     }
 
-    // ============================== Chuỗi dữ liệu VietQR ==============================
-
-    /** Tạo chuỗi dữ liệu VietQR (EMVCo) có số tiền + nội dung, kết thúc bằng CRC16. */
     public static String payload(String bankBin, String accountNo, long amount, String content) {
         String beneficiary = tlv("00", bankBin) + tlv("01", accountNo);
         String merchant = tlv("00", NAPAS_GUID) + tlv("01", beneficiary) + tlv("02", SERVICE_TO_ACCOUNT);
@@ -95,7 +83,6 @@ public class VietQrService {
         return body + crc16(body);
     }
 
-    /** 1 trường: ID + độ dài 2 chữ số + giá trị. */
     static String tlv(String id, String value) {
         if (value.length() > 99) {
             throw new IllegalArgumentException("Trường " + id + " quá dài");
@@ -103,7 +90,6 @@ public class VietQrService {
         return id + String.format("%02d", value.length()) + value;
     }
 
-    /** CRC16-CCITT (đa thức 0x1021, giá trị đầu 0xFFFF) - chuẩn EMVCo dùng để app ngân hàng phát hiện mã bị lỗi. */
     public static String crc16(String s) {
         int crc = 0xFFFF;
         for (byte b : s.getBytes(StandardCharsets.UTF_8)) {
@@ -123,9 +109,6 @@ public class VietQrService {
         return s.length() > 25 ? s.substring(0, 25) : s;
     }
 
-    // ============================== Vẽ mã QR ==============================
-
-    /** Vẽ mã QR thành ảnh SVG: mỗi ô đen là 1 hình vuông 1x1, chừa viền trắng 4 ô như chuẩn QR yêu cầu. */
     public static String svg(String payload) {
         ByteMatrix m;
         try {

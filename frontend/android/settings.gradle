@@ -1,8 +1,4 @@
-// Dự án Android của AICF Coffee - mở thư mục frontend/android bằng Android Studio là build / chạy được ngay.
-//
-// Thư viện Capacitor (lõi + plugin) được chép sẵn vào capacitor-libs/ (xem frontend/scripts/vendor-android-libs.mjs)
-// thay vì đọc trong ../node_modules như mặc định -> clone từ Git về không cần cài Node.js / npm install.
-// Vì vậy KHÔNG dùng capacitor.settings.gradle (file đó Capacitor tự sinh, trỏ vào node_modules).
+// Không dùng capacitor.settings.gradle (trỏ vào node_modules): thư viện Capacitor đã chép sẵn vào capacitor-libs/.
 
 include ':app'
 include ':capacitor-cordova-android-plugins'
@@ -13,12 +9,6 @@ project(':capacitor-cordova-android-plugins').projectDir = new File('./capacitor
     project(":${name}").projectDir = new File(settingsDir, "capacitor-libs/${name}")
 }
 
-// ---- TOÀN BỘ CODE ĐỒ ÁN TRONG 1 CỬA SỔ ANDROID STUDIO (demo + kiểm tra code không cần VS Code) ----
-// :backend  REST API Spring Boot (thư mục backend/). Đọc code có gợi ý, Ctrl+Click; chạy máy chủ bằng cấu hình
-//           "1. Chạy Backend (Spring Boot)". Build chính vẫn là Maven (pom.xml / run.cmd);
-//           backend/build-android-studio.gradle chỉ dùng cho Android Studio.
-// :web      giao diện app (frontend/www: HTML, CSS, JavaScript). Sửa ở đây, bấm Run app là có bản mới
-//           (app/build.gradle tự chép vào assets/public mỗi lần build).
 include ':backend'
 project(':backend').projectDir = new File(settingsDir, '../../backend')
 project(':backend').buildFileName = 'build-android-studio.gradle'

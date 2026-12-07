@@ -23,18 +23,6 @@ import vn.aicf.mobile.web.dto.HrDtos.TodayResponse;
 import java.time.YearMonth;
 import java.util.Map;
 
-/**
- * API CHẤM CÔNG.                                                                           [Khối 10 - TV4]
- * <pre>
- *   POST /api/attendance/check-in            vào ca (1 lần / ngày; trễ so với lịch ca -> ghi phút trễ)   ATTENDANCE  | 409
- *   POST /api/attendance/break               bắt đầu nghỉ giữa ca / làm tiếp                          ATTENDANCE  | 409
- *   POST /api/attendance/check-out           ra ca, tính phút làm = (ra - vào) - phút nghỉ            ATTENDANCE  | 409
- *   GET  /api/attendance/today               trạng thái hôm nay của tôi + lịch ca hôm nay             ATTENDANCE
- *   GET  /api/attendance/month?month=&userId bảng công + lương tháng (HR_MANAGE thấy cả quán)          ATTENDANCE / HR_MANAGE
- *   GET  /api/attendance/rates               lương giờ theo vai trò                                   HR_MANAGE
- *   PUT  /api/attendance/rates               sửa lương giờ                                            HR_MANAGE
- * </pre>
- */
 @Tag(name = "16. Chấm công", description = "Vào ca, nghỉ giữa ca, ra ca; bảng công và lương tháng")
 @RestController
 @RequestMapping("/api/attendance")

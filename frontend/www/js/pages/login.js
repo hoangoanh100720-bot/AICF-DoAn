@@ -1,15 +1,3 @@
-/**
- * MÀN HÌNH ĐĂNG NHẬP - màn hình chính khi mở app (chưa đăng nhập).
- *
- * Làm việc với GOOGLE FIREBASE AUTHENTICATION:
- *  - Đăng nhập bằng EMAIL + mật khẩu -> Firebase signInWithEmailAndPassword -> ID token -> POST /api/auth/firebase
- *  - "Quên mật khẩu?"                -> nhập email -> Firebase sendPasswordResetEmail (Firebase gửi email đặt lại)
- *  - "Đăng ký"                       -> màn Đăng ký (pages/register.js)
- *  - Đăng nhập Google (chỉ trên trình duyệt)
- * Ngoài ra vẫn đăng nhập được bằng TÊN ĐĂNG NHẬP + mật khẩu của hệ thống (tài khoản mẫu chu / quanly / nhanvien)
- *  -> POST /api/auth/login. Ô đầu tiên có chữ "@" thì coi là email (Firebase), không có thì là tên đăng nhập.
- *  - App Android: nhập địa chỉ máy chủ, bấm "Kiểm tra" gọi GET /api/health
- */
 import { IS_NATIVE } from '../config.js';
 import { h } from '../core/dom.js';
 import { navigate } from '../core/router.js';
@@ -20,7 +8,6 @@ import { canUseGoogleSignIn, emailSignIn, googleSignIn, isFirebaseConfigured, se
 import { field, formSheet, passwordBox, toast } from '../ui/components.js';
 import { icon } from '../ui/icons.js';
 
-/** Đăng nhập xong (cách nào cũng vậy): lưu phiên, chào, về màn đầu tiên theo vai trò. */
 export async function finishSignIn(auth) {
   await session.signIn(auth);
   toast('Xin chào, ' + auth.user.fullName + '!', 'ok');
@@ -50,7 +37,6 @@ export function render(ctx) {
     btn.disabled = true;
     btn.textContent = 'Đang đăng nhập…';
     try {
-      // Có "@" -> đăng nhập bằng Firebase Authentication; không có -> tên đăng nhập của hệ thống
       const auth = id.includes('@') && firebaseOn
         ? await authRepo.firebase(await emailSignIn(id, pass.value))
         : await authRepo.login(id, pass.value);
@@ -93,7 +79,6 @@ export function render(ctx) {
       h('button', { class: 'st-link', type: 'button', onclick: serverSheet }, 'Địa chỉ máy chủ')) : null);
 }
 
-/** QUÊN MẬT KHẨU: nhập email -> Firebase gửi email có liên kết đặt lại mật khẩu. */
 export function forgotSheet(email = '') {
   if (!isFirebaseConfigured()) {
     toast('Tài khoản không có email: nhờ chủ quán cấp lại mật khẩu ở mục Nhân viên.', 'error');
@@ -112,7 +97,6 @@ export function forgotSheet(email = '') {
   });
 }
 
-/** App Android: đổi địa chỉ máy chủ (máy ảo: http://10.0.2.2:8090, điện thoại thật: IP máy tính trong cùng Wi-Fi). */
 export function serverSheet() {
   formSheet({
     title: 'Địa chỉ máy chủ',

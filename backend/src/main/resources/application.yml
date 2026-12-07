@@ -1,12 +1,5 @@
-# =============================================================================
-# CẤU HÌNH BACKEND
-# Mọi giá trị dạng ${TEN:mac_dinh} đều đổi được bằng biến môi trường, ví dụ:
-#   set GEMINI_API_KEY=xxxx   (Windows)   rồi chạy run.cmd
-# =============================================================================
-
 server:
   port: ${PORT:8090}
-  # Trả lỗi dạng JSON gọn, không lộ stacktrace ra ngoài
   error:
     include-stacktrace: never
 
@@ -14,34 +7,18 @@ spring:
   application:
     name: aicf-mobile-backend
 
-  # ---------------------------------------------------------------------------
-  # CƠ SỞ DỮ LIỆU SQLITE
-  # Toàn bộ dữ liệu nằm trong 1 file: ${app.data-dir}/aicf-ban-hang.db
-  # Có thể mở file này bằng "DB Browser for SQLite" để xem bảng khi báo cáo.
-  # Tham số trên URL là PRAGMA của SQLite:
-  #   foreign_keys=true   bật kiểm tra khóa ngoại (SQLite mặc định TẮT)
-  #   journal_mode=WAL    cho phép vừa đọc vừa ghi cùng lúc, nhanh hơn
-  #   busy_timeout=5000   có chương trình khác (vd. DB Browser) đang ghi thì chờ tối đa 5 giây thay vì báo lỗi ngay
-  # ---------------------------------------------------------------------------
   datasource:
     url: jdbc:sqlite:${app.data-dir}/aicf-ban-hang.db?foreign_keys=true&journal_mode=WAL&busy_timeout=5000
     driver-class-name: org.sqlite.JDBC
     hikari:
-      # CHỈ 1 KẾT NỐI: SQLite chỉ cho 1 luồng ghi tại 1 thời điểm. Với nhiều kết nối, khi nhiều khách
-      # đặt đơn cùng lúc, các giao dịch "đọc rồi mới ghi" tranh quyền ghi và SQLite báo ngay
-      # SQLITE_BUSY / SQLITE_BUSY_SNAPSHOT (busy_timeout không cứu được) -> khách nhận lỗi 500.
-      # Dùng 1 kết nối thì các yêu cầu xếp hàng trong pool, giao dịch chạy lần lượt (mỗi cái vài ms):
-      # không còn lỗi khóa, và 2 nhân viên cùng sửa 1 đơn thì người sau thấy trạng thái người trước đã lưu.
-      # Điều kiện: không giữ kết nối lâu - gọi AI và gửi thông báo đẩy đều nằm NGOÀI giao dịch.
+      # CHỈ 1 KẾT NỐI: SQLite chỉ cho 1 luồng ghi; nhiều kết nối thì các giao dịch "đọc rồi mới ghi" tranh quyền ghi
+      # và báo SQLITE_BUSY ngay (busy_timeout không cứu được). Điều kiện: gọi AI, gửi thông báo đẩy nằm NGOÀI giao dịch.
       maximum-pool-size: 1
-      # Yêu cầu chờ tối đa 30 giây để tới lượt dùng kết nối (giờ cao điểm), quá thì báo lỗi
       connection-timeout: 30000
 
   jpa:
-    # Dialect cho Hibernate biết cú pháp SQL của SQLite
     database-platform: org.hibernate.community.dialect.SQLiteDialect
     hibernate:
-      # Bảng do Flyway tạo từ các file db/migration (có chú thích từng cột), Hibernate KHÔNG tự sửa bảng
       ddl-auto: none
     # Không giữ kết nối CSDL suốt request (tránh khóa SQLite khi gọi AI lâu)
     open-in-view: false
@@ -50,13 +27,6 @@ spring:
         format_sql: true
     show-sql: false
 
-  # ---------------------------------------------------------------------------
-  # FLYWAY - tạo / nâng cấp bảng theo từng bước, file nằm ở resources/db/migration:
-  #   V1__luoc_do_ban_dau.sql      13 bảng ban đầu (có chú thích từng cột)
-  #   V2__...sql, V3__...sql       mỗi lần đổi cấu trúc thêm 1 file MỚI, KHÔNG sửa file đã phát hành
-  #   afterMigrate__du_lieu_mau.sql  dữ liệu mẫu, chạy sau mỗi lần khởi động (chỉ thêm khi bảng còn trống)
-  # Flyway ghi các bước đã chạy vào bảng flyway_schema_history nên mỗi bước chỉ chạy 1 lần.
-  # ---------------------------------------------------------------------------
   flyway:
     # Flyway dùng KẾT NỐI RIÊNG (mở lúc khởi động rồi đóng), không lấy từ pool 1 kết nối ở trên:
     # Flyway cần 2 kết nối cùng lúc (1 giữ bảng lịch sử, 1 chạy file SQL) -> dùng chung pool thì chờ nhau tới hết 30 giây.
@@ -70,57 +40,34 @@ spring:
     encoding: UTF-8
 
   jackson:
-    # Ngày giờ trả về dạng chuỗi ISO "2026-10-15T09:30:00" thay vì mảng số
     serialization:
       write-dates-as-timestamps: false
     time-zone: Asia/Ho_Chi_Minh
 
-# ---------------------------------------------------------------------------
-# SWAGGER (thư viện springdoc) - trang tài liệu REST API tự sinh, chạy chung trong máy chủ này.
-#   http://localhost:8090/swagger-ui.html   trang web liệt kê + gọi thử mọi API
-#   http://localhost:8090/v3/api-docs       bản mô tả API dạng JSON (chuẩn OpenAPI 3)
-# Giải thích đầy đủ: config/OpenApiConfig.java
-# ---------------------------------------------------------------------------
 springdoc:
   swagger-ui:
-    path: /swagger-ui.html       # địa chỉ mở trang (tự chuyển sang /swagger-ui/index.html)
-    operations-sorter: method    # trong 1 nhóm: xếp API theo phương thức (DELETE, GET, PATCH, POST, PUT)
-    tags-sorter: alpha           # xếp các nhóm (@Tag) theo chữ cái -> nên tên nhóm đánh số 01, 02... 10
+    path: /swagger-ui.html
+    operations-sorter: method
+    tags-sorter: alpha   # xếp nhóm theo chữ cái -> tên nhóm phải đánh số 01, 02... 10
 
-# =============================================================================
-# CẤU HÌNH RIÊNG CỦA ỨNG DỤNG (đọc qua lớp AppProperties)
-# =============================================================================
 app:
-  # Thư mục chứa file SQLite, khóa JWT, file Firebase...
   data-dir: ${APP_DATA_DIR:./data}
 
-  # Thư mục giao diện PWA để backend phục vụ luôn (mở http://localhost:8090 là dùng được app).
-  # Để trống nếu chỉ muốn chạy REST API.
   frontend-dir: ${APP_FRONTEND_DIR:../frontend/www}
 
   jwt:
-    # Để trống: tự sinh khóa ngẫu nhiên và lưu vào data/jwt.secret
     secret: ${APP_JWT_SECRET:}
     ttl-hours: 72
 
-  # Các địa chỉ được gọi API từ trình duyệt khác nguồn (app Capacitor chạy ở http://localhost)
   cors-origins: ${APP_CORS_ORIGINS:http://localhost,https://localhost,capacitor://localhost,http://localhost:8090,http://127.0.0.1:8090}
 
   firebase:
-    # File "service account" tải từ Firebase Console > Project settings > Service accounts.
-    # Không có file -> app vẫn chạy, chỉ tắt đăng nhập Google và thông báo đẩy.
     credentials-file: ${FIREBASE_CREDENTIALS:${app.data-dir}/firebase-service-account.json}
 
   ai:
-    # Dịch vụ AI dùng cho chat: "gemini" hoặc "claude". Không có khóa API -> chạy "chế độ cơ bản" (trả lời theo luật)
-    provider: ${AI_PROVIDER:gemini}
     gemini-api-key: ${GEMINI_API_KEY:}
     gemini-model: ${GEMINI_MODEL:gemini-3.6-flash}
-    claude-api-key: ${ANTHROPIC_API_KEY:}
-    claude-model: ${CLAUDE_MODEL:claude-opus-5-5}
 
-  # Tạo sẵn tài khoản mẫu lần đầu chạy (chu/chu123, quanly/quanly123, nhanvien/nhanvien123).
-  # false: chỉ tạo tài khoản chủ quán chu/chu123, chủ quán tự tạo tài khoản nhân viên trong app.
   seed-demo-users: ${APP_SEED_DEMO:true}
 
 logging:

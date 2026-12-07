@@ -1,8 +1,3 @@
-/**
- * ĐƠN HÀNG TRONG NGÀY (lịch sử) - GET /api/orders?date=YYYY-MM-DD.
- * Chọn ngày, lọc theo trạng thái; chạm vào 1 đơn để mở bill (xem lại / thu tiền / hủy).
- * Mở từ thông báo: #/history?order=12 -> mở thẳng bill số 12.
- */
 import { h, mount } from '../core/dom.js';
 import { hm, money, PAYMENT_LABEL, todayIso } from '../core/format.js';
 import { orderRepo } from '../data/repositories.js';

@@ -1,30 +1,7 @@
-/**
- * TRANG QUẢN LÝ CRUD TỔNG QUÁT - đối xứng với CrudController / CrudService ở backend.
- *
- * Chỉ cần mô tả tài nguyên, hàm này dựng sẵn: danh sách thẻ + nút Thêm + bấm 1 thẻ để Sửa (trong hộp sửa có Xóa),
- * có trạng thái đang tải / rỗng / lỗi + thử lại, hỏi lại trước khi xóa.
- *
- *   crudPage({
- *     singular: 'món', repo: productRepo, emptyIcon: 'coffee',
- *     fields: [{ name: 'name', label: 'Tên', required: true }, ...],
- *     item: (p) => ({ title: p.name, sub: '...', thumb: productThumb(p), meta: pill('Tạm hết') }),
- *   })
- * Dùng cho 3 mục: Món, Danh mục, Bàn (xem pages/manage.js).
- */
 import { h, mount } from '../core/dom.js';
 import { confirmBox, emptyState, errorState, formSheet, spinner, toast, toastError } from './components.js';
 import { icon } from './icons.js';
 
-/**
- * @param {object} cfg
- * @param {string} cfg.singular       tên 1 bản ghi, vd 'món'
- * @param {object} cfg.repo           repository có list/create/update/remove (createCrudRepository)
- * @param {object[]|() => Promise<object[]>} cfg.fields  cấu hình trường form (tải động được, vd danh sách danh mục)
- * @param {(row) => {title, sub, thumb, meta}} cfg.item  cách hiển thị 1 thẻ
- * @param {(row) => object} [cfg.toForm]  dữ liệu thẻ -> giá trị form khi sửa (mặc định giữ nguyên)
- * @param {string} [cfg.emptyIcon]
- * @param {object} [cfg.defaults]     giá trị mặc định khi thêm mới
- */
 export function crudPage(cfg) {
   const { singular, repo, item, toForm = (r) => r, emptyIcon = 'grid', defaults = {} } = cfg;
   const box = h('div', null, spinner());
@@ -57,7 +34,7 @@ export function crudPage(cfg) {
             toast('Đã xóa ' + singular, 'ok');
             load();
           } catch (err) {
-            toastError(err);   // vd 409: danh mục còn món
+            toastError(err);
           }
         },
       }, icon('trash', 16), 'Xóa ' + singular) : null,

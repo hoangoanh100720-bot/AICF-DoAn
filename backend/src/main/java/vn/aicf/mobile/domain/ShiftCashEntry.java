@@ -12,14 +12,12 @@ import lombok.Getter;
 import lombok.Setter;
 import vn.aicf.mobile.common.BaseEntity;
 
-/** Bảng SHIFT_CASH_ENTRIES - 1 lần thu thêm / chi ra từ két ngoài việc bán hàng.          [Khối 9 - TV2] */
 @Getter
 @Setter
 @Entity
 @Table(name = "shift_cash_entries")
 public class ShiftCashEntry extends BaseEntity {
 
-    /** IN: thu thêm vào két; OUT: chi ra từ két. */
     public enum Type {
         IN("Thu thêm"), OUT("Chi ra");
 

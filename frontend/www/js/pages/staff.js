@@ -1,9 +1,3 @@
-/**
- * NHÂN VIÊN (quyền USER_MANAGE): danh sách tài khoản của quán, tạo tài khoản mới, đổi vai trò, khóa / mở khóa,
- * cấp lại mật khẩu.  GET /api/users · POST /api/users · PUT /api/users/{id}
- * 6 vai trò: Chủ quán, Quản lý, Thu ngân, Pha chế, Phục vụ, Giao hàng.
- * Chủ quán gán được mọi vai trò; người khác (vd quản lý) chỉ gán 4 vai trò nhân viên (máy chủ cũng kiểm tra lại -> 403).
- */
 import { h, mount } from '../core/dom.js';
 import { initials, ROLE_LABEL, STAFF_ROLES } from '../core/format.js';
 import { appState } from '../core/store.js';
@@ -11,7 +5,6 @@ import { userRepo } from '../data/repositories.js';
 import { emptyState, errorState, formSheet, pill, spinner, toolbar } from '../ui/components.js';
 import { icon } from '../ui/icons.js';
 
-/** Màu nhãn vai trò: chủ quán xanh, quản lý vàng, nhân viên xám. */
 const ROLE_PILL = { ADMIN: 'info', MANAGER: 'warn' };
 
 export function render() {
@@ -60,7 +53,6 @@ export function render() {
       return;
     }
     mount(box, users.length ? h('div', { class: 'st-cards' }, users.map((u) => {
-      // Chủ quán sửa được mọi người; quản lý chỉ sửa tài khoản nhân viên (không sửa quản lý khác / chủ quán)
       const editable = isAdmin || STAFF_ROLES.includes(u.role);
       return h('button', { class: 'st-card' + (editable ? ' click' : ''), type: 'button', 'data-user': u.username, disabled: !editable,
         onclick: () => edit(u) },

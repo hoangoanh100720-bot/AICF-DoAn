@@ -16,16 +16,6 @@ import vn.aicf.mobile.web.dto.PermissionDtos.Matrix;
 import vn.aicf.mobile.web.dto.PermissionDtos.RolePerms;
 import vn.aicf.mobile.web.dto.PermissionDtos.UpdateRequest;
 
-/**
- * API PHÂN QUYỀN - chỉ CHỦ QUÁN (SecurityConfig: /api/permissions/** = ROLE_ADMIN).            [Khối 2 - TV1]
- * <pre>
- *   GET  /api/permissions          bảng tick: 14 quyền x 6 vai trò
- *   PUT  /api/permissions/{role}   ghi lại danh sách quyền của 1 vai trò (ADMIN -> 400)
- *   POST /api/permissions/reset    khôi phục quyền mặc định của cả 5 vai trò
- * </pre>
- * Quyền của NGƯỜI ĐANG ĐĂNG NHẬP không cần API riêng: nằm sẵn trong trường "permissions"
- * của /api/users/me và của kết quả đăng nhập.
- */
 @Tag(name = "14. Phân quyền", description = "Chủ quán tick quyền cho từng vai trò")
 @RestController
 @RequestMapping("/api/permissions")

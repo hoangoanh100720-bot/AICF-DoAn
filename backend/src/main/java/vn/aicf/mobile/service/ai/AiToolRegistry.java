@@ -26,27 +26,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * DANH SÁCH CÔNG CỤ của Chat AI (xem {@link AiTool}). Mọi công cụ chỉ ĐỌC dữ liệu, không sửa gì.
- *
- * <pre>
- *   Tên công cụ          Ai dùng được         Trả về
- *   get_menu             mọi người            thực đơn: danh mục, tên món, giá, còn bán không
- *   get_options          mọi người            size, topping: giá cộng thêm, áp cho danh mục nào, đang hết không
- *   get_shop_info        mọi người            tên quán, địa chỉ, giờ mở cửa
- *   get_open_orders      mọi người            các bill đang mở (bàn nào, món gì, đang ở bước nào)
- *   get_table_status     mọi người            bàn nào trống, bàn nào đang có khách
- *   get_sales_summary    chủ quán, quản lý    doanh thu, số đơn, món bán chạy trong khoảng ngày
- *   get_inventory        mọi người            tồn kho nguyên liệu, còn đủ mấy ngày, nên nhập bao nhiêu
- *   get_shift_status     chủ quán, quản lý    ca đang mở: tiền đầu ca, bán tiền mặt, thu / chi, két phải có; ca đã đóng + lệch két
- *   get_attendance_today chủ quán, quản lý    hôm nay ai đã vào ca, đang làm / đang nghỉ / đã về, đi trễ bao nhiêu phút
- *   get_pending_requests chủ quán, quản lý    đơn xin nghỉ / tạm ứng đang chờ duyệt
- * </pre>
- * "Chủ quán, quản lý" = người có quyền STATS_VIEW (AuthUser.isManager(), tick ở màn Phân quyền).
- * 3 công cụ cuối thuộc khối AI & báo cáo (TV5): chỉ ĐỌC qua service của khối Ca & két (TV2) và Chấm công, Nhân sự (TV4).
- * Thêm công cụ mới = thêm 1 phần tử vào danh sách trong constructor. Các nhà cung cấp AI (Gemini, Claude)
- * và chế độ cơ bản đều dùng chung danh sách này.
- */
 @Component
 public class AiToolRegistry {
 
@@ -139,8 +118,6 @@ public class AiToolRegistry {
                     }).toList();
                 }));
 
-        // ---------------- Khối AI & báo cáo: đọc số liệu vận hành (TV5) ----------------
-
         register(new AiTool("get_shift_status",
                 "Lấy tình hình két tiền: ca đang mở (ai mở, giờ mở, tiền đầu ca, bán tiền mặt, thu thêm, chi ra, két phải có, "
                         + "các lần thu chi kèm lý do) và các ca đã đóng hôm nay kèm chênh lệch két (âm = thiếu). Số tiền tính bằng đồng. "
@@ -193,7 +170,6 @@ public class AiToolRegistry {
         tools.put(tool.name(), tool);
     }
 
-    /** Các công cụ người dùng này được phép dùng (không có quyền STATS_VIEW thì không thấy công cụ số liệu kinh doanh). */
     public List<AiTool> availableFor(AuthUser user) {
         return tools.values().stream().filter(t -> !t.managerOnly() || user.isManager()).toList();
     }
@@ -209,8 +185,6 @@ public class AiToolRegistry {
         }
         return tool.handler().apply(args, user);
     }
-
-    // ---------- Rút gọn dữ liệu trước khi gửi cho AI (ít chữ hơn = nhanh hơn, rẻ hơn) ----------
 
     private static Map<String, Object> menuItem(ProductResponse p) {
         Map<String, Object> m = new LinkedHashMap<>();

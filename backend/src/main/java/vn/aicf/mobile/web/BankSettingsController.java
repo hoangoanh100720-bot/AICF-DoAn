@@ -15,16 +15,6 @@ import vn.aicf.mobile.web.dto.SettingsDtos.BankSettingsRequest;
 
 import java.util.Locale;
 
-/**
- * API TÀI KHOẢN NHẬN TIỀN CHUYỂN KHOẢN (in lên mã VietQR khi thu tiền).                  [Khối 5 - TV3]
- * <pre>
- *   GET /api/settings/bank   tài khoản nhận tiền hiện tại                                      SETTINGS
- *   PUT /api/settings/bank   sửa tài khoản nhận tiền (ô nào gửi null = giữ nguyên;               SETTINGS
- *                            fromSePay = true: lấy tài khoản đã liên kết trên SePay)
- * </pre>
- * Tách khỏi SettingsController để cả khối Thanh toán (VietQR, SePay, cài tài khoản) nằm trọn trong phần của 1 người.
- * Giá trị lưu ở bảng app_settings (khóa BANK_*), VietQrService đọc ra khi vẽ mã QR.
- */
 @Tag(name = "13. Thanh toán chuyển khoản", description = "Tài khoản nhận tiền VietQR; SePay tự xác nhận khi tiền về")
 @RestController
 public class BankSettingsController {

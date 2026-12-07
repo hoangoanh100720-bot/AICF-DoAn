@@ -18,10 +18,6 @@ import vn.aicf.mobile.web.dto.CatalogDtos.ProductResponse;
 import java.util.List;
 import java.util.Map;
 
-/**
- * API MÓN: kế thừa 5 API CRUD từ {@link CrudController}.
- * Lọc danh sách bằng tham số: GET /api/products?categoryId=1&q=sữa&available=true
- */
 @Tag(name = "04. Món", description = "Món trên thực đơn. Xem: mọi người đã đăng nhập; thêm / sửa / xóa: MENU_MANAGE")
 @RestController
 @RequestMapping("/api/products")
@@ -38,10 +34,7 @@ public class ProductController extends CrudController<ProductRequest, ProductRes
         return service;
     }
 
-    /**
-     * Ghi đè CHỈ để Swagger hiện 3 tham số lọc (lớp cha nhận chung 1 Map nên Swagger không biết có tham số nào).
-     * Cách xử lý giữ nguyên: gọi lại hàm của lớp cha.
-     */
+    // Ghi đè chỉ để Swagger hiện 3 tham số lọc (lớp cha nhận chung 1 Map); xử lý vẫn là của lớp cha.
     @Override
     @GetMapping
     @Operation(summary = "Lấy danh sách", description = "Mỗi món có cờ bestSeller = top 3 bán chạy 30 ngày qua.")

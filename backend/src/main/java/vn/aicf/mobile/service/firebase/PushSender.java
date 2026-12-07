@@ -17,14 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Gửi THÔNG BÁO ĐẨY qua Firebase Cloud Messaging tới danh sách mã thiết bị.
- *
- * <p>{@code @Async}: chạy ở luồng nền -> API đổi trạng thái đơn trả kết quả ngay, không phải chờ Google.
- * (Tách thành bean riêng vì @Async chỉ có tác dụng khi được gọi TỪ BEAN KHÁC qua proxy của Spring.)
- *
- * <p>Mã nào Firebase báo "không còn đăng ký" (app đã gỡ, người dùng chặn thông báo) thì xóa khỏi bảng device_tokens.
- */
+// Bean riêng vì @Async chỉ có tác dụng khi được gọi từ bean khác qua proxy của Spring.
 @Slf4j
 @Component
 public class PushSender {
@@ -42,12 +35,6 @@ public class PushSender {
         this.tx = tx;
     }
 
-    /**
-     * @param deviceTokens mã FCM nhận thông báo
-     * @param title        tiêu đề
-     * @param body         nội dung
-     * @param data         dữ liệu kèm theo (app đọc để mở đúng màn hình, vd {"orderId": "12"})
-     */
     @Async
     public void send(List<String> deviceTokens, String title, String body, Map<String, String> data) {
         if (!firebase.isEnabled() || deviceTokens.isEmpty()) {
@@ -60,7 +47,6 @@ public class PushSender {
                     .addAllTokens(batch)
                     .setNotification(Notification.builder().setTitle(title).setBody(body).build())
                     .putAllData(data)
-                    // Với PWA: bấm vào thông báo thì mở app tại trang đơn hàng
                     .setWebpushConfig(WebpushConfig.builder()
                             .setFcmOptions(WebpushFcmOptions.withLink("/#/orders"))
                             .build())

@@ -32,20 +32,6 @@ import vn.aicf.mobile.web.dto.HrDtos.ScheduleResponse;
 import java.time.LocalDate;
 import java.util.List;
 
-/**
- * API NHÂN SỰ: LỊCH CA + ĐƠN XIN NGHỈ / TẠM ỨNG.                                            [Khối 10 - TV4]
- * <pre>
- *   GET    /api/hr/schedule?from=&to=        lịch ca (mọi người xem được, để biết mình làm ca nào)   đã đăng nhập
- *   PUT    /api/hr/schedule                  xếp / sửa ca 1 người 1 ngày                             HR_MANAGE
- *   DELETE /api/hr/schedule/{id}             bỏ 1 ca                                                 HR_MANAGE   204
- *   POST   /api/hr/schedule/copy-week        chép lịch 7 ngày sang tuần sau                          HR_MANAGE
- *   GET    /api/hr/requests/mine             đơn của tôi                                             ATTENDANCE
- *   POST   /api/hr/requests                  gửi đơn xin nghỉ / tạm ứng                              ATTENDANCE  201
- *   POST   /api/hr/requests/{id}/cancel      rút đơn chưa duyệt                                      ATTENDANCE
- *   GET    /api/hr/requests?status=PENDING   hộp duyệt                                               HR_MANAGE
- *   POST   /api/hr/requests/{id}/decide      duyệt / từ chối (không tự duyệt đơn của mình)           HR_MANAGE
- * </pre>
- */
 @Tag(name = "17. Nhân sự", description = "Lịch ca làm việc, đơn xin nghỉ / tạm ứng và duyệt đơn")
 @RestController
 @RequestMapping("/api/hr")
@@ -59,8 +45,6 @@ public class HrController {
     public HrController(HrService hr) {
         this.hr = hr;
     }
-
-    // ----------------------------- Lịch ca -----------------------------
 
     @GetMapping("/schedule")
     @Operation(summary = "Lịch ca trong khoảng ngày (mặc định 7 ngày từ hôm nay, tối đa 31 ngày)")
@@ -92,8 +76,6 @@ public class HrController {
     public CopyWeekResult copyWeek(@Valid @RequestBody CopyWeekRequest request) {
         return hr.copyWeek(request.fromDate());
     }
-
-    // ----------------------------- Đơn từ -----------------------------
 
     @GetMapping("/requests/mine")
     @PreAuthorize(STAFF)

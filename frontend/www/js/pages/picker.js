@@ -1,14 +1,3 @@
-/**
- * MÀN CHỌN MÓN (hộp thoại tràn màn hình) - giống màn "Chọn món" của app nhân viên AICF:
- * lưới món có ảnh, tìm kiếm, lọc theo nhóm; chạm vào món để thêm (góc ảnh hiện ×số lượng);
- * nút dưới cùng mở "Món đã chọn" để sửa số lượng, ghi chú (ít đá, ít ngọt...) rồi gửi.
- *
- * Món có size / topping (GET /api/product-options): chạm vào thì mở hộp chọn tùy chọn (pages/options.js);
- * cùng món khác tùy chọn (Size M / Size L) là 2 dòng riêng trên phiếu.
- *
- * Món đang chọn được lưu xuống LocalDb (SQLite trên Android) qua data/cart.js: tắt app giữa chừng,
- * mở lại cùng bàn thì vẫn còn. Thực đơn lấy qua productRepo.menu(): mất mạng thì dùng bản sao đã lưu.
- */
 import { h } from '../core/dom.js';
 import { money } from '../core/format.js';
 import { cart } from '../data/cart.js';
@@ -17,15 +6,6 @@ import { emptyState, productThumb, sheet, toast, toastError } from '../ui/compon
 import { icon } from '../ui/icons.js';
 import { chooseOptions, optionsFor } from './options.js';
 
-/**
- * @param {object} o
- * @param {string} o.target    đích của phiếu nháp, vd "table:3" / "order:12" / "takeaway"
- * @param {string} o.title     tiêu đề, vd "Bàn 03 · Chọn món"
- * @param {string} o.okText    chữ nút gửi, vd "Gửi pha chế"
- * @param {(items: object[], requestId: string) => Promise<any>} o.onSubmit  gửi lên máy chủ kèm mã chống gửi trùng
- *        của phiếu; ném lỗi thì giữ nguyên phiếu (và mã) để bấm gửi lại không bị thêm món lần 2
- * @param {() => void} [o.onCancel]  đóng mà chưa gửi
- */
 export async function openPicker({ target, title, okText, onSubmit, onCancel }) {
   let menu;
   try {
@@ -62,7 +42,7 @@ export async function openPicker({ target, title, okText, onSubmit, onCancel }) 
     cartBtn.disabled = count === 0;
     cartBtn.textContent = count === 0 ? 'Chạm vào món để thêm' : 'Xem món đã chọn · ' + count + ' món · ' + money(sum);
     badges.forEach((b, id) => {
-      const n = cart.countOf(lines, id);   // cộng mọi dòng của món (Size M + Size L...)
+      const n = cart.countOf(lines, id);
       b.hidden = !n;
       b.textContent = n ? '×' + n : '';
     });
@@ -87,13 +67,11 @@ export async function openPicker({ target, title, okText, onSubmit, onCancel }) 
       }, h('div', { class: 'st-prod-img' }, productThumb(p), badge,
         p.bestSeller ? h('span', { class: 'st-hot' }, 'Bán chạy') : null),
       h('strong', null, p.name), h('span', { class: 'st-price' }, p.available ? money(p.price) : 'Tạm hết'),
-      // tên các nhóm tùy chọn của món, vd "Tùy chọn: Size · Topping" (trà sữa), "Tùy chọn: Thêm" (cà phê)
       p.available && opts.length ? h('span', { class: 'st-has-opts' }, 'Tùy chọn: ' + [...new Set(opts.map((o) => o.groupName))].join(' · ')) : null);
     }) : [emptyState('search', 'Không có món phù hợp')]));
     refreshCart();
   };
 
-  /** Chạm món: không có tùy chọn thì thêm luôn 1 phần; có thì hỏi size / topping trước (đóng hộp = không thêm). */
   async function tap(p, opts) {
     const chosen = opts.length ? await chooseOptions(p, opts) : null;
     if (opts.length && !chosen) return;
@@ -106,7 +84,6 @@ export async function openPicker({ target, title, okText, onSubmit, onCancel }) 
   renderChips();
   renderGrid();
 
-  /** "Món đã chọn": sửa số lượng, ghi chú, rồi gửi. */
   function openCart() {
     const body = h('div', { class: 'st-cart' });
     const send = h('button', { class: 'btn btn-ok btn-lg btn-block', type: 'button', 'data-act': 'send' });

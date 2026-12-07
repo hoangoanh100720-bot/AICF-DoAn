@@ -31,28 +31,11 @@ import vn.aicf.mobile.web.dto.OrderDtos.UpdateStatusRequest;
 import java.time.LocalDate;
 import java.util.List;
 
-/**
- * API ĐƠN HÀNG - bán hàng tại quán. Xem đơn: mọi người đã đăng nhập; gọi món / thêm / bớt: quyền ORDER;
- * thu tiền: quyền PAYMENT; Bắt đầu pha / Xong: quyền KITCHEN, hủy bill đã pha: ORDER_CANCEL (kiểm tra trong OrderService).
- * <pre>
- *   POST   /api/orders                      mở bill mới cho bàn / đơn mang đi          201
- *   GET    /api/orders/active               các bill đang mở (sơ đồ bàn, pha chế)
- *   GET    /api/orders?date=YYYY-MM-DD      mọi đơn trong 1 ngày (lịch sử)
- *   GET    /api/orders/{id}                 chi tiết 1 bill
- *   POST   /api/orders/{id}/items           khách gọi thêm món
- *   DELETE /api/orders/{id}/items/{itemId}  bớt món gọi nhầm (khi chưa pha)
- *   PATCH  /api/orders/{id}/status          Bắt đầu pha / Xong / Đã mang ra / Hủy
- *   POST   /api/orders/{id}/pay             thu tiền (tiền mặt tính tiền thối)
- *   GET    /api/orders/{id}/vietqr          mã VietQR chuyển khoản đúng số tiền của bill
- * </pre>
- * PATCH (sửa một phần) dùng cho thao tác chỉ đổi 1-2 trường của đơn, khác PUT (thay toàn bộ).
- */
 @Tag(name = "06. Đơn hàng", description = "Gọi món tại bàn / mang đi, pha chế, phục vụ và thu tiền")
 @RestController
 @RequestMapping("/api/orders")
 public class OrderController {
 
-    /** Gọi món / gọi thêm / bớt món cần quyền ORDER (tick ở màn Phân quyền). */
     private static final String ORDER = "hasAuthority('PERM_ORDER')";
 
     private final OrderService orders;

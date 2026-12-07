@@ -8,7 +8,7 @@ Phát triển lại từ dự án **AICF** (bản 2.0, lấy từ GitHub `NhatT4
 - **Frontend** (`frontend/`): HTML/CSS/JavaScript thuần (ES Modules, không cần build), chạy được:
   - **PWA**: mở trên trình duyệt điện thoại → "Thêm vào màn hình chính", chạy toàn màn hình.
   - **App Android** đóng gói bằng **Capacitor** (`frontend/android`), lưu dữ liệu cục bộ bằng **SQLite**.
-- **Backend** (`backend/`): **REST API Spring Boot 3 (Java 21)** dùng chung cho mọi thiết bị trong quán – **71 API, 13 nhóm**, CSDL **SQLite**, xác thực **JWT**, **Google Firebase** (đăng ký / đăng nhập / quên mật khẩu bằng email, đăng nhập Google, thông báo đẩy FCM), **Trợ lý AI** dùng lại từ AICF (Gemini / Claude, có chế độ cơ bản khi không có khóa API).
+- **Backend** (`backend/`): **REST API Spring Boot 3 (Java 21)** dùng chung cho mọi thiết bị trong quán – **71 API, 13 nhóm**, CSDL **SQLite**, xác thực **JWT**, **Google Firebase** (đăng ký / đăng nhập / quên mật khẩu bằng email, đăng nhập Google, thông báo đẩy FCM), **Trợ lý AI** dùng lại từ AICF (Gemini, có chế độ cơ bản khi không có khóa API).
 
 ```
 AICF-DoAn/
@@ -19,7 +19,7 @@ AICF-DoAn/
 │   │   ├── domain/              Entity (ánh xạ bảng SQLite), Role, OrderStatus (luật chuyển trạng thái)
 │   │   ├── repository/          truy vấn Spring Data JPA
 │   │   ├── service/             nghiệp vụ (bán hàng, thống kê, thông báo, tài khoản…)
-│   │   │   ├── ai/              Trợ lý AI: Gemini, Claude, công cụ dữ liệu, chế độ cơ bản
+│   │   │   ├── ai/              Trợ lý AI: Gemini, công cụ dữ liệu, chế độ cơ bản
 │   │   │   └── firebase/        Firebase Admin SDK: xác thực Google, gửi FCM
 │   │   └── web/                 Controller REST + DTO
 │   ├── src/main/resources/
@@ -29,7 +29,6 @@ AICF-DoAn/
 │   │       V2__trang_thai_tung_mon.sql   trạng thái từng món + mã chống gửi trùng
 │   │       V3__tuy_chon_mon_topping.sql  size / topping (product_options, order_item_options)
 │   │       afterMigrate__du_lieu_mau.sql dữ liệu mẫu (thực đơn, bàn, kho, size / topping)
-│   ├── src/test/…/ApiFlowTest   kiểm thử tích hợp toàn bộ API + Swagger
 │   └── run.cmd
 ├── frontend/
 │   ├── www/                     giao diện app (PWA)
@@ -44,7 +43,6 @@ AICF-DoAn/
 │   │       └── pages/           từng màn hình + hộp thoại bill / chọn món / thanh toán
 │   ├── android/                 dự án Android (Capacitor) – MỞ THƯ MỤC NÀY bằng Android Studio
 │   │   └── capacitor-libs/      thư viện Capacitor chép sẵn (không cần npm install)
-│   ├── tests/e2e.mjs            kiểm thử giao diện đầu-cuối (Chrome headless)
 │   ├── capacitor.config.json
 │   └── package.json
 └── docs/
@@ -119,12 +117,11 @@ Tài khoản ban đầu (tạo tự động lần đầu chạy; gõ tên đăng
 
 | Module | Thư mục thật | Có gì |
 |---|---|---|
-| `app` | `frontend/android/app` | Vỏ Android: `MainActivity.java`, `AndroidManifest.xml`, kiểm thử Espresso `androidTest/LoginScreenTest.java` |
+| `app` | `frontend/android/app` | Vỏ Android: `MainActivity.java`, `AndroidManifest.xml` |
 | `web` | `frontend/www` | **Giao diện app**: `index.html`, `css/`, `js/pages/` (từng màn hình), `js/data/` (gọi REST API, SQLite) |
-| `backend` | `backend` | **REST API Spring Boot**: `src/main/java/vn/aicf/mobile/` (controller, service, entity…), `src/main/resources/application.yml`, `db/migration/*.sql`, kiểm thử `ApiFlowTest` |
+| `backend` | `backend` | **REST API Spring Boot**: `src/main/java/vn/aicf/mobile/` (controller, service, entity…), `src/main/resources/application.yml`, `db/migration/*.sql` |
 
 - Sửa code `web` hoặc `backend` trong Android Studio là sửa thẳng file gốc. Sửa backend → bấm Stop ■ rồi Run lại `1. Chạy Backend`; sửa giao diện → Run lại `app`.
-- Cấu hình **`3. Kiểm thử Backend (JUnit)`**: chạy 16 bài kiểm thử API ngay trong Android Studio (kết quả xanh / đỏ từng bài).
 - Backend trong Android Studio build bằng Gradle (`backend/build-android-studio.gradle`, khai báo trong `frontend/android/settings.gradle`); ngoài Android Studio vẫn dùng Maven `run.cmd` như cũ. **Chỉ chạy 1 trong 2** (cổng 8090), cả 2 dùng chung CSDL `backend/data/aicf-ban-hang.db`.
 - Code backend báo đỏ ở `getXxx()` / `@Getter`: *Settings → Plugins* → bật **Lombok** (code vẫn build được, chỉ là trình soạn thảo chưa hiểu Lombok).
 
@@ -201,12 +198,12 @@ Code: `backend/.../service/ProductOptionService.java`, `web/ProductOptionControl
 
 Giữ nguyên kiến trúc Trợ lý AI của AICF, rút gọn cho đồ án:
 
-- `LlmProvider` (mẫu **Strategy**): `GeminiProvider` (REST) và `ClaudeProvider` (SDK chính thức `anthropic-java`, model mặc định `claude-opus-5-5`). Thêm hãng AI mới = thêm 1 lớp.
+- `LlmProvider` (mẫu **Strategy**): `GeminiProvider` gọi Gemini qua REST. Thêm hãng AI mới = thêm 1 lớp cài đặt `LlmProvider`.
 - `AiToolRegistry`: AI **không tự bịa số liệu** mà gọi "công cụ" đọc dữ liệu thật: `get_menu`, `get_options` (size, topping), `get_shop_info`, `get_open_orders`, `get_table_status`, `get_inventory` (mọi vai trò), `get_sales_summary` (chỉ chủ quán / quản lý – kiểm tra quyền 2 lớp).
 - `OfflineAssistant`: **chế độ cơ bản** trả lời theo từ khóa khi chưa có khóa API hoặc AI đang lỗi → demo không cần Internet.
 - Lịch sử chat lưu trong bảng `chat_messages`.
 
-Bật AI thật: đăng nhập **chu** → *Thêm → Cài đặt quán & AI* → chọn dịch vụ, nhập khóa API (lưu trong bảng `app_settings`, không bao giờ trả lại cho app). Hoặc đặt biến môi trường trước khi chạy: `set GEMINI_API_KEY=...` (hoặc `set AI_PROVIDER=claude` + `set ANTHROPIC_API_KEY=...`).
+Bật AI thật: đăng nhập **chu** → *Thêm → Cài đặt quán & AI* → nhập khóa API Gemini (lưu trong bảng `app_settings`, không bao giờ trả lại cho app). Hoặc đặt biến môi trường trước khi chạy: `set GEMINI_API_KEY=...`.
 
 ---
 
@@ -237,23 +234,11 @@ Controller (web)  →  Service  →  Repository  →  Entity  ⇄  SQLite
 
 ---
 
-## 6. Kiểm thử
-
-| Lệnh | Kiểm tra |
-|---|---|
-| `cd backend && run.cmd test` | 16 bài kiểm thử tích hợp (JUnit + MockMvc trên SQLite thật, CSDL tạo bằng Flyway như khi chạy thật): **đăng ký / đăng nhập Firebase** (Firebase giả lập), **kho nguyên liệu** (trừ kho khi pha xong, nhập hàng, kiểm kho, báo sắp hết, gợi ý nhập, công thức, không xóa nguyên liệu đã có lịch sử), **VietQR** (cấu trúc mã + CRC16), **SePay** (hỏi "SePay giả" bằng API Token: chỉ chủ quán lưu được token, token sai bị từ chối, chuyển thiếu không ghi đã thu, chuyển đủ tự ghi đã thu, giao dịch lặp không ghi trùng), phân quyền 3 vai trò, vòng bán hàng tại bàn đầy đủ (mở bill, gọi thêm, bớt món, pha chế, thu tiền + tiền thối), **gọi thêm sau khi đã mang ra** (mỗi món giữ trạng thái riêng, không bớt / hủy được món đã pha, thu tiền theo tổng cũ bị từ chối), **chống gửi trùng** (gửi lại cùng `requestId` không mở bill / thêm món lần 2), **size / topping** (giá cộng thêm, nhóm chọn 1, áp đúng danh mục, hết topping, trừ kho topping, không xóa tùy chọn đã có trong đơn), mang đi trả trước, luật hủy đơn (bắt buộc lý do), quản lý tài khoản, CRUD, Trợ lý AI, giờ mở cửa, **Swagger đủ 71 API / 13 nhóm** |
-| `cd frontend && node tests/kho-vietqr.mjs [--base=http://localhost:8090]` | 16 bước trên Chrome: cài tài khoản nhận tiền → thu tiền Chuyển khoản hiện mã VietQR đúng số tiền → quầy bấm Xong trừ kho → Kho nguyên liệu (gợi ý nhập hàng, nhập hàng, công thức, lịch sử) → Trợ lý AI trả lời về kho. Chạy xong tự trả lại tài khoản nhận tiền như cũ. **Lưu ý:** bài này tạo đơn và nhập kho thật trên máy chủ được chỉ tới |
-| `cd frontend && node tests/auth.mjs` | 14 bước: màn đăng nhập, Quên mật khẩu, Đăng ký (thêm `--email= --password=` để làm thật với Firebase) |
-| Android Studio: chuột phải `frontend/android/app/src/androidTest/.../LoginScreenTest.java` → **Run** (hoặc `cd frontend/android` → `gradlew :app:connectedDebugAndroidTest`) | 6 bài kiểm thử giao diện Espresso trên máy ảo: màn hình chính là màn đăng nhập, đăng nhập, báo lỗi khi bỏ trống, mở Quên mật khẩu, mở Đăng ký, kiểm tra nhập lại mật khẩu. Bài đăng nhập cần backend đang chạy |
-| `cd frontend && node tests/e2e.mjs http://localhost:8090` | 58 bước kiểm thử giao diện trên Chrome ẩn (cỡ màn hình điện thoại), chụp ảnh từng màn vào `tests/ket-qua/` – dùng làm hình minh họa báo cáo. Có các bước: gọi thêm sau khi mang ra (quầy chỉ thấy món mới), bill đổi lúc đang thu tiền, hủy đơn phải chọn lý do, chọn Size L + topping (giá cộng đúng, bill ghi topping), thẻ Topping ở trang quản lý |
-
----
-
-## 7. Công nghệ
+## 6. Công nghệ
 
 | Phần | Công nghệ |
 |---|---|
-| Backend | Java 21, Spring Boot 3.5 (Web, Data JPA, Security, Validation), Hibernate + SQLite dialect, sqlite-jdbc, JJWT, Firebase Admin SDK 9, anthropic-java, springdoc-openapi (Swagger), Lombok |
+| Backend | Java 21, Spring Boot 3.5 (Web, Data JPA, Security, Validation), Hibernate + SQLite dialect, sqlite-jdbc, JJWT, Firebase Admin SDK 9, springdoc-openapi (Swagger), Lombok |
 | CSDL | SQLite (máy chủ: `aicf-ban-hang.db`; điện thoại: `aicf_local`) |
 | Frontend | HTML5, CSS (design AICF: biến màu, chế độ tối tự động, phông Be Vietnam Pro), JavaScript ES Modules, Service Worker, Web App Manifest, Firebase JS SDK 10 |
 | Di động | Capacitor 8 (Android), @capacitor-community/sqlite, @capacitor/push-notifications |

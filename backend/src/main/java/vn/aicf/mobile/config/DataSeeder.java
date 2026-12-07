@@ -10,19 +10,6 @@ import vn.aicf.mobile.domain.Role;
 import vn.aicf.mobile.domain.User;
 import vn.aicf.mobile.repository.UserRepository;
 
-/**
- * Tạo TÀI KHOẢN BAN ĐẦU để chủ quán vào app ngay:
- * <pre>
- *   chu      / chu123       - ADMIN    (chủ quán)         chỉ tạo khi bảng users còn trống
- *   quanly   / quanly123    - MANAGER  (quản lý)           *   nhanvien / nhanvien123  - CASHIER  (thu ngân)          |  tài khoản MẪU: thiếu tên nào thì tạo tên đó
- *   phache   / phache123    - BARISTA  (pha chế)           |  (CSDL cũ chạy trước V4 cũng có đủ 6 vai trò để demo)
- *   phucvu   / phucvu123    - WAITER   (phục vụ)           |
- *   giaohang / giaohang123  - DELIVERY (giao hàng)        /
- * </pre>
- * Không đặt trong file SQL dữ liệu mẫu vì mật khẩu phải được băm BCrypt bằng Java.
- * APP_SEED_DEMO=false: không tạo tài khoản mẫu (chủ quán tự tạo tài khoản cho nhân viên trong app).
- * Nhớ đổi mật khẩu khi dùng thật! (Danh mục, món, bàn mẫu nằm trong db/migration/afterMigrate__du_lieu_mau.sql.)
- */
 @Slf4j
 @Component
 public class DataSeeder implements ApplicationRunner {
@@ -53,7 +40,6 @@ public class DataSeeder implements ApplicationRunner {
         }
     }
 
-    /** Tạo tài khoản nếu tên đăng nhập chưa có (chạy lại nhiều lần không tạo trùng). */
     private void create(String username, String password, String fullName, Role role) {
         if (users.existsByUsername(username)) {
             return;

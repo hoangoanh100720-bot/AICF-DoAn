@@ -23,17 +23,6 @@ import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 
-/**
- * NGHIỆP VỤ NHÂN SỰ: LỊCH CA + ĐƠN XIN NGHỈ / TẠM ỨNG.                                      [Khối 10 - TV4]
- *
- * <pre>
- *   Lịch ca   schedule() xem (mọi người) | saveSchedule() xếp / sửa | deleteSchedule() | copyWeek() chép sang tuần sau
- *   Đơn từ    create() nhân viên gửi -> báo người có HR_MANAGE | cancel() tự rút khi chưa duyệt
- *             inbox() hộp duyệt | decide() duyệt / từ chối -> báo lại người gửi
- * </pre>
- * Luật: không ai tự duyệt đơn của mình (trừ chủ quán); duyệt đơn NGHỈ thì xóa lịch ca của người đó trong những ngày nghỉ;
- * tạm ứng đã duyệt được AttendanceService trừ vào lương tháng.
- */
 @Service
 public class HrService {
 
@@ -52,9 +41,6 @@ public class HrService {
         this.notifications = notifications;
     }
 
-    // ============================== Lịch ca ==============================
-
-    /** Lịch ca trong [from, to] (tối đa 31 ngày / lần xem). */
     @Transactional(readOnly = true)
     public List<ScheduleResponse> schedule(LocalDate from, LocalDate to) {
         if (to.isBefore(from) || ChronoUnit.DAYS.between(from, to) > 31) {
@@ -64,7 +50,6 @@ public class HrService {
                 .map(ScheduleResponse::of).toList();
     }
 
-    /** Xếp ca cho 1 người trong 1 ngày; người đó đã có ca ngày đó thì SỬA ca cũ (mỗi người 1 ca / ngày). */
     @Transactional
     public ScheduleResponse saveSchedule(ScheduleRequest r) {
         if (!r.startTime().isBefore(r.endTime())) {
@@ -89,7 +74,6 @@ public class HrService {
         schedules.deleteById(id);
     }
 
-    /** Chép lịch 7 ngày [fromDate, fromDate + 6] sang 7 ngày kế tiếp; ngày đích đã có ca của người đó thì giữ nguyên. */
     @Transactional
     public CopyWeekResult copyWeek(LocalDate fromDate) {
         int copied = 0;
@@ -111,8 +95,6 @@ public class HrService {
         }
         return new CopyWeekResult(copied, skipped);
     }
-
-    // ============================== Đơn xin nghỉ / tạm ứng ==============================
 
     @Transactional(readOnly = true)
     public List<RequestResponse> mine(AuthUser me) {
@@ -149,7 +131,6 @@ public class HrService {
         return RequestResponse.of(q);
     }
 
-    /** Tự rút đơn của mình khi chưa được duyệt. */
     @Transactional
     public RequestResponse cancel(AuthUser me, Long id) {
         StaffRequest q = find(id);
@@ -161,16 +142,11 @@ public class HrService {
         return RequestResponse.of(q);
     }
 
-    /** Hộp duyệt: đơn theo trạng thái (mặc định chờ duyệt), gửi trước đứng trước. */
     @Transactional(readOnly = true)
     public List<RequestResponse> inbox(StaffRequest.Status status) {
         return requests.findByStatusOrderByIdAsc(status).stream().map(RequestResponse::of).toList();
     }
 
-    /**
-     * Duyệt / từ chối. Duyệt đơn NGHỈ -> xóa lịch ca của người đó trong những ngày nghỉ (người quản lý
-     * thấy ngay chỗ trống để xếp người khác). Kết quả báo lại cho người gửi.
-     */
     @Transactional
     public RequestResponse decide(AuthUser me, Long id, boolean approve, String note) {
         StaffRequest q = find(id);
@@ -198,7 +174,6 @@ public class HrService {
         return RequestResponse.of(q);
     }
 
-    /** Số đơn đang chờ duyệt (khối Báo cáo / AI đọc). */
     @Transactional(readOnly = true)
     public long pendingCount() {
         return requests.countByStatus(StaffRequest.Status.PENDING);

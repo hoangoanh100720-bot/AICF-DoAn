@@ -13,7 +13,6 @@ import vn.aicf.mobile.common.BaseEntity;
 import java.time.LocalDate;
 import java.time.LocalTime;
 
-/** Bảng WORK_SCHEDULES - lịch ca: ai làm ngày nào, từ mấy giờ tới mấy giờ.                [Khối 10 - TV4] */
 @Getter
 @Setter
 @Entity

@@ -19,14 +19,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * THỐNG KÊ cho màn hình Tổng quan của chủ quán / quản lý, đồng thời là nguồn số liệu cho các "công cụ" của Chat AI
- * (AI hỏi doanh thu thì gọi vào đây, không tự bịa số).
- * Doanh thu tính theo NGÀY THU TIỀN (paid_at): bill mở tối qua, thu tiền sáng nay thì tính vào hôm nay.
- *
- * <p>{@link #operations()} (khối AI & báo cáo - TV5) chỉ ĐỌC số liệu của 3 khối khác qua service của họ
- * (ShiftService, AttendanceService, HrService) - không truy vấn thẳng bảng của khối khác, để mỗi khối tự giữ luật của mình.
- */
 @Service
 public class StatsService {
 
@@ -45,7 +37,6 @@ public class StatsService {
         this.hr = hr;
     }
 
-    /** Vận hành HÔM NAY: ca đang mở, các ca đã đóng + lệch két, chấm công, đơn chờ duyệt. */
     @Transactional(readOnly = true)
     public Operations operations() {
         LocalDate today = LocalDate.now();
@@ -56,7 +47,6 @@ public class StatsService {
                 board.scheduled(), board.checkedIn(), board.working(), board.onBreak(), board.late(), hr.pendingCount());
     }
 
-    /** Số liệu tổng hợp trong khoảng ngày [from, to] (tính cả 2 đầu). */
     public record Summary(LocalDate from, LocalDate to, long revenue, long paidCount, long orderCount,
                           long cancelledCount, List<TopProduct> topProducts) {
     }

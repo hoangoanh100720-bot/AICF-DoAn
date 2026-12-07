@@ -16,13 +16,8 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Google GEMINI qua REST API generateContent (function calling) - lấy lại từ dự án AICF.
- * Gemini chưa có SDK Java chính thức gọn nhẹ nên gọi thẳng HTTP bằng java.net.http.HttpClient (có sẵn trong JDK).
- *
- * <p>Lưu ý đã kiểm chứng với dịch vụ thật: kết quả hàm gửi với role "user", và phải GIỮ NGUYÊN "parts" của lượt model
- * (có "thoughtSignature") khi gửi lại, nếu không dịch vụ báo lỗi 400.
- */
+// Đã kiểm chứng với dịch vụ thật: kết quả hàm gửi với role "user", và phải GIỮ NGUYÊN "parts" của lượt model
+// (có "thoughtSignature") khi gửi lại, nếu không dịch vụ báo lỗi 400.
 @Component
 public class GeminiProvider extends AbstractLlmProvider {
 
@@ -54,7 +49,6 @@ public class GeminiProvider extends AbstractLlmProvider {
     public String chat(LlmRequest req) throws IOException, InterruptedException {
         String url = BASE_URL + model() + ":generateContent";
 
-        // 1. Khai báo công cụ (functionDeclarations)
         ArrayNode decls = json.createArrayNode();
         for (AiTool t : req.tools()) {
             ObjectNode d = decls.addObject();
@@ -64,14 +58,12 @@ public class GeminiProvider extends AbstractLlmProvider {
         ArrayNode toolDefs = json.createArrayNode();
         toolDefs.addObject().set("functionDeclarations", decls);
 
-        // 2. Lịch sử + câu hỏi. Gemini gọi vai trò trợ lý là "model"
         ArrayNode contents = json.createArrayNode();
         for (ChatTurn t : recent(req.history())) {
             appendText(contents, t.fromUser() ? "user" : "model", t.content());
         }
         appendText(contents, "user", req.message());
 
-        // 3. Vòng lặp: gửi -> nếu AI muốn gọi hàm thì chạy hàm, gửi kết quả -> lặp lại tới khi AI trả lời bằng chữ
         for (int round = 0; round < MAX_ROUNDS; round++) {
             ObjectNode body = json.createObjectNode();
             body.putObject("system_instruction").putArray("parts").addObject().put("text", req.systemPrompt());
@@ -129,7 +121,6 @@ public class GeminiProvider extends AbstractLlmProvider {
         contents.addObject().put("role", role).putArray("parts").addObject().put("text", text);
     }
 
-    /** Gửi JSON, đổi lỗi HTTP thành thông báo tiếng Việt dễ hiểu. */
     private JsonNode postJson(String url, ObjectNode body) throws IOException, InterruptedException {
         HttpRequest request = HttpRequest.newBuilder(URI.create(url))
                 .timeout(Duration.ofSeconds(60))
@@ -148,7 +139,6 @@ public class GeminiProvider extends AbstractLlmProvider {
             try {
                 detail = json.readTree(res.body()).path("error").path("message").asText("");
             } catch (Exception ignore) {
-                // thân phản hồi không phải JSON
             }
             String hint = switch (res.statusCode()) {
                 case 400, 401, 403 -> " (khóa API sai hoặc chưa được cấp quyền)";

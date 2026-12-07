@@ -40,26 +40,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * KHO NGUYÊN LIỆU - tồn kho, công thức món, tự trừ kho khi pha xong, gợi ý nhập hàng.
- *
- * <p>Luồng:
- * <ol>
- *   <li>Chủ quán / quản lý khai báo nguyên liệu (CRUD - kế thừa {@link CrudService}) và công thức từng món
- *       ({@link #setRecipe}: 1 ly Cà phê sữa đá = 25 g cà phê + 30 ml sữa đặc).</li>
- *   <li>Quầy pha chế bấm "Xong" (đơn chuyển sang READY) -> {@link OrderService} gọi {@link #deductForReadyOrder}:
- *       trừ kho theo công thức x số lượng, cộng nguyên liệu của topping đã chọn (vd trân châu 30 g / phần),
- *       mỗi món chỉ trừ 1 lần (ghi order_item_id vào lịch sử).</li>
- *   <li>Tồn kho xuống dưới ngưỡng -> thông báo cho chủ quán / quản lý (trong app + thông báo đẩy).</li>
- *   <li>{@link #forecast}: lượng dùng 7 ngày qua -> còn dùng được mấy ngày, nên nhập bao nhiêu.
- *       Trợ lý AI dùng hàm này (công cụ get_inventory) để trả lời "nên nhập hàng gì?".</li>
- * </ol>
- * Không chặn bán khi thiếu nguyên liệu (số liệu kho có thể lệch thực tế): tồn kho được phép âm và app nhắc kiểm kho.
- */
 @Service
 public class InventoryService extends CrudService<Ingredient, IngredientRequest, IngredientResponse> {
 
-    /** Số ngày lấy lượng dùng làm cơ sở dự báo, và số ngày muốn đủ dùng sau khi nhập. */
     public static final int FORECAST_DAYS = 7;
 
     private final IngredientRepository ingredients;
@@ -82,8 +65,6 @@ public class InventoryService extends CrudService<Ingredient, IngredientRequest,
         this.notifications = notifications;
         this.options = options;
     }
-
-    // ============================== CRUD nguyên liệu ==============================
 
     @Override
     protected String resourceName() {
@@ -116,15 +97,13 @@ public class InventoryService extends CrudService<Ingredient, IngredientRequest,
         i.setName(r.name().trim());
         i.setUnit(r.unit().trim());
         i.setMinStock(r.minStock());
-        if (i.getId() == null) {   // chỉ khi thêm mới: tồn kho ban đầu
+        if (i.getId() == null) {
             i.setStock(r.stock() == null ? 0 : r.stock());
         }
     }
 
-    /**
-     * Không xóa nguyên liệu đang có trong công thức, và không xóa nguyên liệu ĐÃ CÓ LỊCH SỬ KHO:
-     * xóa đi thì mất luôn các dòng nhập / xuất cũ (khóa ngoại CASCADE), dự báo nhập hàng và Trợ lý AI tính sai.
-     */
+    // Không xóa nguyên liệu đã có lịch sử kho: khóa ngoại CASCADE xóa mất các dòng nhập / xuất cũ,
+    // dự báo nhập hàng và Trợ lý AI sẽ tính sai.
     @Override
     protected void beforeDelete(Ingredient i) {
         long used = recipes.countByIngredientId(i.getId());
@@ -148,7 +127,6 @@ public class InventoryService extends CrudService<Ingredient, IngredientRequest,
         return toResponse(i, recipes.countByIngredientId(i.getId()));
     }
 
-    /** Danh sách: đếm số món dùng mỗi nguyên liệu bằng 1 câu truy vấn (không lặp từng dòng). */
     @Override
     @Transactional(readOnly = true)
     public List<IngredientResponse> findAll() {
@@ -164,9 +142,6 @@ public class InventoryService extends CrudService<Ingredient, IngredientRequest,
         return new IngredientResponse(i.getId(), i.getName(), i.getUnit(), round(i.getStock()), round(i.getMinStock()), i.isLow(), usedIn);
     }
 
-    // ============================== Nhập hàng / kiểm kho / lịch sử ==============================
-
-    /** Nhập thêm hàng: tồn kho + quantity. */
     @Transactional
     public IngredientResponse importStock(AuthUser me, Long id, double quantity, String note) {
         Ingredient i = getEntity(id);
@@ -174,7 +149,6 @@ public class InventoryService extends CrudService<Ingredient, IngredientRequest,
         return toResponse(i);
     }
 
-    /** Kiểm kho: đặt tồn kho = số đếm thực tế, ghi lại chênh lệch (hao hụt, đổ vỡ, nhập sai...). */
     @Transactional
     public IngredientResponse adjustStock(AuthUser me, Long id, double actual, String note) {
         Ingredient i = getEntity(id);
@@ -186,7 +160,6 @@ public class InventoryService extends CrudService<Ingredient, IngredientRequest,
         return toResponse(i);
     }
 
-    /** Lịch sử kho mới nhất trước (ingredientId null = mọi nguyên liệu). */
     @Transactional(readOnly = true)
     public List<MovementResponse> movements(Long ingredientId, int limit) {
         return movements.latest(ingredientId, PageRequest.of(0, Math.clamp(limit, 1, 200))).stream().map(m -> new MovementResponse(
@@ -194,8 +167,6 @@ public class InventoryService extends CrudService<Ingredient, IngredientRequest,
                 m.getReason().name(), m.getReason().label(), round(m.getStockAfter()), m.getOrderCode(), m.getNote(),
                 m.getCreatedBy() == null ? null : m.getCreatedBy().getFullName(), m.getCreatedAt())).toList();
     }
-
-    // ============================== Công thức món ==============================
 
     @Transactional(readOnly = true)
     public RecipeResponse recipe(Long productId) {
@@ -207,7 +178,6 @@ public class InventoryService extends CrudService<Ingredient, IngredientRequest,
         return new RecipeResponse(p.getId(), p.getName(), lines);
     }
 
-    /** Thay toàn bộ công thức của 1 món. Mỗi nguyên liệu chỉ được có 1 dòng. */
     @Transactional
     public RecipeResponse setRecipe(Long productId, List<RecipeLineRequest> lines) {
         Product p = products.findById(productId).orElseThrow(() -> ApiException.notFound("Không tìm thấy món #" + productId));
@@ -229,13 +199,6 @@ public class InventoryService extends CrudService<Ingredient, IngredientRequest,
         return recipe(productId);
     }
 
-    // ============================== Trừ kho khi pha xong ==============================
-
-    /**
-     * Đơn vừa chuyển sang READY (quầy pha xong): trừ kho cho các món CHƯA bị trừ (món gọi thêm sau cũng được trừ
-     * khi pha xong lần sau). Chạy trong giao dịch của {@link OrderService#updateStatus}.
-     * Nguyên liệu nào vừa xuống dưới ngưỡng -> báo cho chủ quán / quản lý.
-     */
     @Transactional
     public void deductForReadyOrder(CustomerOrder o, AuthUser by) {
         List<OrderItem> items = o.getItems().stream().filter(i -> i.getId() != null && i.getProduct() != null).toList();
@@ -251,7 +214,6 @@ public class InventoryService extends CrudService<Ingredient, IngredientRequest,
         for (RecipeItem r : recipes.findWithIngredient(todo.stream().map(i -> i.getProduct().getId()).distinct().toList())) {
             recipeOf.computeIfAbsent(r.getProduct().getId(), k -> new ArrayList<>()).add(r);
         }
-        // Tùy chọn có trừ kho (topping trân châu 30 g / phần...) của các món này - đọc 1 lần
         Set<Long> optionIds = new HashSet<>();
         todo.forEach(i -> optionIds.addAll(i.getOptionIds()));
         Map<Long, ProductOption> optionById = new HashMap<>();
@@ -278,7 +240,6 @@ public class InventoryService extends CrudService<Ingredient, IngredientRequest,
         }
     }
 
-    /** Trừ kho khi pha xong (lý do SALE, gắn món); nguyên liệu vừa xuống dưới ngưỡng thì ghi vào becameLow để báo. */
     private void deduct(Ingredient ing, double qty, OrderItem item, CustomerOrder o, String note, AuthUser by,
                         Map<Long, Ingredient> becameLow) {
         boolean wasLow = ing.isLow();
@@ -288,7 +249,6 @@ public class InventoryService extends CrudService<Ingredient, IngredientRequest,
         }
     }
 
-    /** Đổi tồn kho + ghi 1 dòng lịch sử. */
     private void change(Ingredient i, double delta, Reason reason, Long orderItemId, String orderCode, String note, AuthUser by) {
         i.setStock(round(i.getStock() + delta));
         ingredients.save(i);
@@ -304,13 +264,6 @@ public class InventoryService extends CrudService<Ingredient, IngredientRequest,
         movements.save(m);
     }
 
-    // ============================== Dự báo & gợi ý nhập hàng ==============================
-
-    /**
-     * Mỗi nguyên liệu: dùng bao nhiêu trong 7 ngày qua -> trung bình / ngày -> còn đủ mấy ngày ->
-     * nên nhập bao nhiêu để đủ dùng 7 ngày tới mà vẫn giữ trên ngưỡng tối thiểu.
-     * Chưa có dữ liệu bán: chỉ gợi ý nhập khi đã dưới ngưỡng (nhập lên gấp đôi ngưỡng).
-     */
     @Transactional(readOnly = true)
     public Forecast forecast() {
         Map<Long, Double> used = new HashMap<>();
@@ -338,13 +291,10 @@ public class InventoryService extends CrudService<Ingredient, IngredientRequest,
         return new Forecast(LocalDateTime.now(), FORECAST_DAYS, out, low, items);
     }
 
-    // ============================== Hàm phụ ==============================
-
     static double round(double v) {
         return Math.round(v * 100) / 100.0;
     }
 
-    /** Làm tròn số gợi ý nhập cho dễ mua: < 10 -> lên số nguyên; < 100 -> bội 5; < 1000 -> bội 50; còn lại -> bội 100. */
     static double niceRound(double v) {
         if (v <= 0) {
             return 0;
@@ -353,7 +303,6 @@ public class InventoryService extends CrudService<Ingredient, IngredientRequest,
         return Math.ceil(v / step) * step;
     }
 
-    /** 12.0 -> "12", 0.5 -> "0.5" */
     static String fmt(double v) {
         double r = round(v);
         return r == Math.rint(r) ? String.valueOf((long) r) : String.valueOf(r);

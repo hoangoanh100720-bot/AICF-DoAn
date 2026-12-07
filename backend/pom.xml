@@ -1,22 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!--
-    ============================================================================
-    BACKEND - ĐỒ ÁN LẬP TRÌNH THIẾT BỊ DI ĐỘNG: "AICF Coffee Mobile"
-    ............................................................................
-    REST API viết bằng Spring Boot 3 (Java 21), lưu dữ liệu bằng SQLite (1 file .db),
-    dùng Firebase (Admin SDK) để: đăng nhập Google và gửi thông báo đẩy (FCM).
-    Chat AI dùng lại kiến trúc của dự án AICF: Claude (SDK chính thức) hoặc Gemini (REST).
 
-    Build & chạy:   mvnw spring-boot:run      (hoặc run.cmd ở thư mục này)
-    Đóng gói jar:   mvnw package              -> target/aicf-mobile-backend.jar
-    ============================================================================
--->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <!-- Kế thừa cấu hình chuẩn của Spring Boot: quản lý phiên bản thư viện, plugin build... -->
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
@@ -36,13 +24,11 @@
         <jjwt.version>0.12.7</jjwt.version>
         <sqlite-jdbc.version>3.53.4.0</sqlite-jdbc.version>
         <firebase-admin.version>9.11.0</firebase-admin.version>
-        <anthropic-java.version>2.72.0</anthropic-java.version>
         <springdoc.version>2.8.17</springdoc.version>
         <lombok.version>1.18.42</lombok.version>
     </properties>
 
     <dependencies>
-        <!-- ===== Spring Boot: Web (REST API), JPA (ORM), Security (JWT), Validation (@NotBlank...) ===== -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
@@ -60,7 +46,6 @@
             <artifactId>spring-boot-starter-validation</artifactId>
         </dependency>
 
-        <!-- ===== SQLite: driver JDBC + "dialect" để Hibernate sinh câu SQL đúng cú pháp SQLite ===== -->
         <dependency>
             <groupId>org.xerial</groupId>
             <artifactId>sqlite-jdbc</artifactId>
@@ -72,17 +57,11 @@
             <version>${hibernate.version}</version>
         </dependency>
 
-        <!-- ===== Flyway: nâng cấp cấu trúc CSDL theo từng bước (db/migration/V1__..., V2__...) =====
-             Mỗi lần đổi bảng = thêm 1 file V<số>__mô_tả.sql mới. Lúc khởi động, Flyway xem bảng
-             flyway_schema_history để biết CSDL đang ở bước nào và chạy nốt các bước còn thiếu,
-             nên máy đã có dữ liệu cũ vẫn được thêm cột mới mà không phải xóa file .db.
-             Phiên bản do Spring Boot quản lý; SQLite có sẵn trong flyway-core. -->
         <dependency>
             <groupId>org.flywaydb</groupId>
             <artifactId>flyway-core</artifactId>
         </dependency>
 
-        <!-- ===== Firebase Admin SDK: xác thực ID token (đăng nhập Google) + gửi thông báo FCM ===== -->
         <dependency>
             <groupId>com.google.firebase</groupId>
             <artifactId>firebase-admin</artifactId>
@@ -96,14 +75,6 @@
             </exclusions>
         </dependency>
 
-        <!-- ===== Chat AI: SDK chính thức của Anthropic (Claude). Gemini gọi qua REST nên không cần thư viện ===== -->
-        <dependency>
-            <groupId>com.anthropic</groupId>
-            <artifactId>anthropic-java</artifactId>
-            <version>${anthropic-java.version}</version>
-        </dependency>
-
-        <!-- ===== JWT: tạo / kiểm tra token đăng nhập ===== -->
         <dependency>
             <groupId>io.jsonwebtoken</groupId>
             <artifactId>jjwt-api</artifactId>
@@ -122,41 +93,23 @@
             <scope>runtime</scope>
         </dependency>
 
-        <!-- ===== Swagger UI: tài liệu REST API tự sinh, thử API ngay trên trình duyệt (/swagger-ui.html) =====
-             Thư viện này chạy BÊN TRONG máy chủ: đọc các Controller để biết có API nào rồi tự sinh trang tài liệu.
-             Không phải chương trình riêng; bỏ đi thì API vẫn chạy, chỉ mất trang tài liệu.
-             Cấu hình thêm ở application.yml (mục springdoc) và config/OpenApiConfig.java. -->
         <dependency>
             <groupId>org.springdoc</groupId>
             <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
             <version>${springdoc.version}</version>
         </dependency>
 
-        <!-- ===== ZXing: tạo (và đọc) mã QR - vẽ mã VietQR thanh toán chuyển khoản ===== -->
         <dependency>
             <groupId>com.google.zxing</groupId>
             <artifactId>core</artifactId>
             <version>3.5.3</version>
         </dependency>
 
-        <!-- ===== Lombok: tự sinh getter/setter/constructor, code gọn hơn ===== -->
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
             <version>${lombok.version}</version>
             <optional>true</optional>
-        </dependency>
-
-        <!-- ===== Kiểm thử ===== -->
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-test</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.security</groupId>
-            <artifactId>spring-security-test</artifactId>
-            <scope>test</scope>
         </dependency>
     </dependencies>
 

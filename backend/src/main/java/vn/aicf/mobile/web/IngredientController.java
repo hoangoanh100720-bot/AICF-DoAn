@@ -25,20 +25,6 @@ import vn.aicf.mobile.web.dto.InventoryDtos.MovementResponse;
 
 import java.util.List;
 
-/**
- * API KHO NGUYÊN LIỆU: 5 API CRUD kế thừa từ {@link CrudController} + nghiệp vụ kho.
- * <pre>
- *   GET    /api/ingredients                    danh sách nguyên liệu, tồn kho, có sắp hết không
- *   GET / POST / PUT / DELETE /api/ingredients[/{id}]   (CRUD; sửa không đổi tồn kho)
- *   POST   /api/ingredients/{id}/import        nhập hàng (+ tồn kho)
- *   POST   /api/ingredients/{id}/adjust        kiểm kho (đặt = số đếm thực tế)
- *   GET    /api/ingredients/movements          lịch sử xuất / nhập
- *   GET    /api/ingredients/forecast           dự báo + gợi ý nhập hàng (Trợ lý AI cũng dùng)
- * Công thức món: xem RecipeController.
- * </pre>
- * Xem: mọi người đã đăng nhập (nhân viên biết món nào sắp hết); thêm / sửa / nhập / kiểm kho / công thức: INVENTORY_MANAGE
- * (cấu hình theo đường dẫn trong SecurityConfig).
- */
 @Tag(name = "11. Nguyên liệu", description = "Kho nguyên liệu: tồn kho, nhập hàng, kiểm kho, công thức món (tự trừ kho khi pha xong), gợi ý nhập hàng")
 @RestController
 @RequestMapping("/api/ingredients")

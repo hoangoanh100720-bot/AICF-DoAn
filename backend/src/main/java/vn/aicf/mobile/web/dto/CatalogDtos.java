@@ -7,13 +7,10 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
-/** DTO cho thực đơn: danh mục (/api/categories), món (/api/products), bàn (/api/tables). */
 public final class CatalogDtos {
 
     private CatalogDtos() {
     }
-
-    // ---------------- Danh mục ----------------
 
     public record CategoryRequest(
             @NotBlank(message = "không được để trống") @Size(max = 60) String name,
@@ -25,8 +22,6 @@ public final class CatalogDtos {
     public record CategoryResponse(Long id, String name, String description, String icon, int sortOrder) {
     }
 
-    // ---------------- Món ----------------
-
     public record ProductRequest(
             @NotNull(message = "chọn danh mục") Long categoryId,
             @NotBlank(message = "không được để trống") @Size(max = 100) String name,
@@ -36,15 +31,10 @@ public final class CatalogDtos {
             boolean available) {
     }
 
-    /**
-     * @param bestSeller món nằm trong top bán nhiều nhất 30 ngày qua (app gắn nhãn "Bán chạy"), tính từ đơn đã thu tiền
-     */
     public record ProductResponse(Long id, Long categoryId, String categoryName, String categoryIcon, String name,
                                   String description, long price, String imageUrl, boolean available,
                                   @Schema(description = "Top bán chạy 30 ngày qua (nhãn \"Bán chạy\" trên app)") boolean bestSeller) {
     }
-
-    // ---------------- Bàn ----------------
 
     public record TableRequest(
             @NotBlank(message = "không được để trống") @Size(max = 40) String name,

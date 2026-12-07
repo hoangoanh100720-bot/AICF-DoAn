@@ -15,14 +15,12 @@ import lombok.Setter;
 
 import java.time.LocalDateTime;
 
-/** Bảng CHAT_MESSAGES - một tin nhắn trong cuộc trò chuyện với Trợ lý AI. */
 @Getter
 @Setter
 @Entity
 @Table(name = "chat_messages")
 public class ChatMessage {
 
-    /** Vai trò của tin nhắn. */
     public static final String USER = "USER";
     public static final String ASSISTANT = "ASSISTANT";
 
@@ -34,14 +32,12 @@ public class ChatMessage {
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
-    /** USER (người hỏi) hoặc ASSISTANT (AI trả lời). */
     @Column(nullable = false)
     private String role;
 
     @Column(nullable = false)
     private String content;
 
-    /** Với tin của AI: "LLM" = AI thật trả lời, "OFFLINE" = chế độ cơ bản. */
     private String mode;
 
     @Column(name = "created_at", nullable = false)

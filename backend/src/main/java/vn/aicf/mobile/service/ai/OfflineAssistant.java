@@ -24,11 +24,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/**
- * "CHẾ ĐỘ CƠ BẢN" của Chat AI: trả lời theo từ khóa, KHÔNG cần mạng hay khóa API.
- * Dùng khi chủ quán chưa nhập khóa AI, hoặc dịch vụ AI thật đang lỗi (app vẫn luôn có câu trả lời).
- * Ý tưởng lấy từ "AssistantBrain" của dự án AICF, rút gọn cho đồ án.
- */
 @Component
 public class OfflineAssistant {
 
@@ -51,7 +46,6 @@ public class OfflineAssistant {
         this.settings = settings;
     }
 
-    /** Trả lời 1 câu hỏi dựa trên từ khóa (đã bỏ dấu tiếng Việt để so khớp dễ hơn). */
     public String answer(AuthUser user, String message) {
         String q = normalize(message);
         // Hỏi topping kiểm tra ĐẦU TIÊN: "topping" chứa chữ "top" (món bán chạy), "topping nào còn bán" chứa "con ban" (bàn trống)
@@ -99,15 +93,12 @@ public class OfflineAssistant {
         return help(user);
     }
 
-    /** Câu hỏi gợi ý hiện dưới khung chat (khác nhau theo vai trò). */
     public List<String> suggestions(AuthUser user) {
         if (user.isManager()) {
             return List.of("Doanh thu hôm nay?", "Két ca này đang có bao nhiêu?", "Hôm nay ai đi trễ?", "Nên nhập thêm nguyên liệu gì?");
         }
         return List.of("Còn bàn trống không?", "Có bill nào đang chờ pha?", "Nguyên liệu nào sắp hết?", "Tư vấn giúp mình 1 món cho khách");
     }
-
-    // ------------------------------------------------------------------
 
     private String menu() {
         Map<String, List<String>> byCategory = new LinkedHashMap<>();
@@ -124,7 +115,6 @@ public class OfflineAssistant {
         return sb.toString().trim();
     }
 
-    /** Size, topping theo nhóm: áp cho món nào, giá cộng thêm, đang hết không. */
     private String toppings() {
         Map<String, List<String>> byGroup = new LinkedHashMap<>();
         for (OptionResponse o : options.findAll(Map.of())) {
@@ -165,7 +155,6 @@ public class OfflineAssistant {
         return sb.toString().trim();
     }
 
-    /** Kho: nguyên liệu hết / sắp hết + gợi ý nhập (cùng số liệu với màn Kho nguyên liệu). */
     private String inventory() {
         var f = inventory.forecast();
         var need = f.items().stream().filter(i -> !i.status().equals("OK") || i.suggestImport() > 0).toList();
@@ -200,7 +189,6 @@ public class OfflineAssistant {
                 : "Còn " + free.size() + " bàn trống: " + String.join(", ", free) + ". Đang có khách: " + busy.size() + " bàn.";
     }
 
-    /** Vận hành hôm nay: ca & két, chấm công, đơn chờ duyệt (cùng số liệu với thẻ trên màn Tổng quan). */
     private String operations() {
         Operations o = stats.operations();
         StringBuilder sb = new StringBuilder();
@@ -248,7 +236,6 @@ public class OfflineAssistant {
                 + String.join(" / ", suggestions(user)) + ".";
     }
 
-    /** Bỏ dấu tiếng Việt, chữ thường: "Doanh thu HÔM NAY" -> "doanh thu hom nay". */
     static String normalize(String s) {
         String noMarks = Normalizer.normalize(s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD).replaceAll("\\p{M}", "");
         return noMarks.replace('đ', 'd');

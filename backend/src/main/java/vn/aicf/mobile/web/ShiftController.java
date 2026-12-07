@@ -24,18 +24,6 @@ import vn.aicf.mobile.web.dto.ShiftDtos.ShiftResponse;
 
 import java.util.List;
 
-/**
- * API CA LÀM & KÉT TIỀN.                                                                   [Khối 9 - TV2]
- * <pre>
- *   POST /api/shifts/open              mở ca, nhập tiền đầu ca                  SHIFT_OPEN    201 | 409 đang có ca mở
- *   GET  /api/shifts/current           ca đang mở + số liệu tới hiện tại        SHIFT_OPEN / SHIFT_MANAGE  200 | 204 chưa mở ca
- *   POST /api/shifts/current/entries   thu thêm / chi ra (bắt buộc lý do)       SHIFT_OPEN    201 | 409 chưa mở ca
- *   POST /api/shifts/current/close     đóng ca, nhập tiền đếm được              SHIFT_OPEN    200 | 409 chưa mở ca
- *   GET  /api/shifts?limit=30          lịch sử ca, mới nhất trước               SHIFT_MANAGE
- *   GET  /api/shifts/{id}              chi tiết 1 ca (kèm các lần thu / chi)    SHIFT_MANAGE  200 | 404
- * </pre>
- * {@code @PreAuthorize}: Spring kiểm tra quyền TRƯỚC khi chạy hàm; thiếu quyền -> 403 (SecurityConfig trả JSON).
- */
 @Tag(name = "15. Ca làm & két", description = "Mở ca, thu chi két, đóng ca đếm tiền, lịch sử ca")
 @RestController
 @RequestMapping("/api/shifts")

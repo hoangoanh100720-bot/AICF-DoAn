@@ -29,24 +29,10 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * SEPAY - TỰ XÁC NHẬN "ĐÃ THU" KHI TIỀN CHUYỂN KHOẢN VỀ.
- *
- * <p>SePay (sepay.vn) theo dõi tài khoản ngân hàng của quán. Mã VietQR trên màn Thanh toán đã điền sẵn
- * số tiền + nội dung = mã đơn (vd "DH202612030007", xem {@link VietQrService}). Khi khách chuyển xong,
- * máy chủ tìm bill chưa thu có mã đơn nằm trong nội dung giao dịch và đủ số tiền -> ghi đã thu
- * ({@link OrderService#confirmTransfer}), nhân viên thấy ngay "Đã nhận tiền".
- *
- * <p>Máy chủ biết có giao dịch mới bằng API Token: app đang hiện mã QR thì vài giây gọi {@link #check} 1 lần,
- * máy chủ hỏi SePay "các giao dịch gần đây" ({@value #DEFAULT_API_URL}). Chọn cách này (không dùng webhook
- * SePay gọi tới) vì chạy được cả khi máy chủ ở localhost / máy ảo, không cần địa chỉ Internet công khai,
- * và không phải mở API công khai không có JWT.
- */
 @Service
 public class SePayService {
 
     static final String DEFAULT_API_URL = "https://my.sepay.vn/userapi/transactions/list";
-    /** API v2 của SePay: danh sách tài khoản ngân hàng + tài khoản ảo (VA). */
     static final String DEFAULT_V2_URL = "https://userapi.sepay.vn/v2";
 
     /** Hỏi SePay tối đa 1 lần / 3 giây dù nhiều máy cùng đang mở mã QR (tránh bị SePay chặn vì gọi quá nhiều). */
@@ -62,7 +48,6 @@ public class SePayService {
     private final String v2Url;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
 
-    /** Mã giao dịch SePay đã xử lý: lần hỏi sau thấy lại giao dịch cũ -> bỏ qua. */
     private final Set<String> handled = ConcurrentHashMap.newKeySet();
     private Instant lastFetch = Instant.EPOCH;
     private String lastError;
@@ -77,13 +62,10 @@ public class SePayService {
         this.v2Url = v2Url;
     }
 
-    // ============================== Cài đặt ==============================
-
     public SePaySettings status() {
         return new SePaySettings(!token().isBlank());
     }
 
-    /** Lưu API Token. Token mới được thử gọi SePay trước: sai token thì báo lỗi, không lưu. */
     public SePaySettings update(String apiToken, boolean clear) {
         if (clear) {
             settings.set(SettingsService.SEPAY_API_TOKEN, "");
@@ -97,7 +79,7 @@ public class SePayService {
             }
             settings.set(SettingsService.SEPAY_API_TOKEN, apiToken.trim());
             try {
-                importBankAccount();   // nối SePay xong là có luôn tài khoản nhận tiền cho mã VietQR
+                importBankAccount();
             } catch (ApiException e) {
                 log.info("Chưa lấy được tài khoản ngân hàng từ SePay: {}", e.getMessage());
             }
@@ -109,12 +91,6 @@ public class SePayService {
         return settings.get(SettingsService.SEPAY_API_TOKEN, "");
     }
 
-    // ============================== Hỏi SePay tiền về chưa ==============================
-
-    /**
-     * App gọi khi đang hiện mã QR của bill: bill đã thu chưa? Có API Token thì hỏi SePay các giao dịch
-     * gần đây trước (khớp được bill nào - kể cả bill khác - thì ghi đã thu luôn).
-     */
     public PaymentCheck check(Long orderId) {
         OrderResponse o = orders.get(orderId);
         boolean auto = !token().isBlank();
@@ -132,7 +108,6 @@ public class SePayService {
         return new PaymentCheck(false, true, error != null ? error : "Đang chờ tiền về… (SePay tự xác nhận)", o);
     }
 
-    /** Hỏi SePay (tối đa 1 lần / 3 giây). Trả câu báo lỗi để hiện dưới mã QR, null = ổn. */
     private String pollSePay() {
         List<Incoming> list;
         synchronized (this) {
@@ -154,14 +129,9 @@ public class SePayService {
         return null;
     }
 
-    /** 1 giao dịch TIỀN VÀO lấy từ API SePay. */
     record Incoming(String id, String content, long amount, String reference) {
     }
 
-    /**
-     * GET https://my.sepay.vn/userapi/transactions/list (header {@code Authorization: Bearer <API Token>}):
-     * giao dịch từ hôm qua tới giờ, chỉ giữ tiền vào.
-     */
     List<Incoming> fetchIncoming(String apiToken, int limit) {
         JsonNode body = getJson(apiUrl + "?limit=" + limit + "&transaction_date_min=" + LocalDate.now(VN).minusDays(1), apiToken);
         List<Incoming> list = new ArrayList<>();
@@ -179,14 +149,8 @@ public class SePayService {
         return list;
     }
 
-    // ============================== Tài khoản ngân hàng đã liên kết trên SePay ==============================
-
-    /**
-     * Lấy tài khoản ngân hàng quán đã liên kết trên SePay, lưu làm tài khoản nhận tiền VietQR: khỏi gõ tay,
-     * và mã QR chắc chắn trỏ đúng tài khoản SePay đang theo dõi. Có ngân hàng (vd BIDV cá nhân) SePay chỉ thấy
-     * tiền chuyển vào TÀI KHOẢN ẢO (VA) - "va_only": true - nên mã QR phải dùng số VA thì SePay mới báo tiền về.
-     * API SePay: GET {v2}/bank-accounts rồi GET {v2}/bank-accounts/{id}/va.
-     */
+    // Có ngân hàng (vd BIDV cá nhân) SePay chỉ thấy tiền vào TÀI KHOẢN ẢO (VA, "va_only": true),
+    // nên mã QR phải dùng số VA thì SePay mới báo tiền về.
     public void importBankAccount() {
         String token = token();
         if (token.isBlank()) {
@@ -212,7 +176,6 @@ public class SePayService {
         settings.set(SettingsService.BANK_HOLDER, holder.toUpperCase(Locale.ROOT));
     }
 
-    /** Phần tử đầu tiên đang hoạt động ("active": "1") trong mảng "data" SePay trả về, không có -> null. */
     private static JsonNode firstActive(JsonNode body) {
         for (JsonNode n : body.path("data")) {
             if ("1".equals(n.path("active").asText())) {
@@ -222,7 +185,6 @@ public class SePayService {
         return null;
     }
 
-    /** GET 1 API SePay (header {@code Authorization: Bearer <API Token>}); lỗi -> câu báo dễ hiểu. */
     private JsonNode getJson(String url, String apiToken) {
         HttpRequest req = HttpRequest.newBuilder(URI.create(url))
                 .timeout(Duration.ofSeconds(10))
@@ -252,9 +214,6 @@ public class SePayService {
         }
     }
 
-    // ============================== Đối chiếu giao dịch với bill ==============================
-
-    /** Tìm bill CHƯA THU có mã đơn nằm trong nội dung chuyển khoản -> ghi đã thu (mỗi giao dịch chỉ xử lý 1 lần). */
     void process(String txId, String content, long amount, String reference) {
         if (handled.size() > 20_000) {
             handled.clear();   // chỉ để bộ nhớ không phình mãi; bill đã thu thì confirmTransfer tự bỏ qua
@@ -271,11 +230,8 @@ public class SePayService {
         }
     }
 
-    /**
-     * Nội dung chuyển khoản có chứa mã đơn không. So sánh sau khi bỏ dấu, dấu cách, gạch ngang, đổi chữ HOA,
-     * vì ngân hàng hay thêm chữ ("MBVCB.123.DH202612030007.CT tu ...") hoặc tự bỏ ký tự "-".
-     * Sau mã đơn không được là chữ số: đơn DH...-1000 không khớp nhầm giao dịch của đơn DH...-10007.
-     */
+    // Ngân hàng hay thêm chữ ("MBVCB.123.DH202612030007.CT tu ...") hoặc tự bỏ "-", nên so sau khi bỏ dấu, dấu cách, gạch ngang.
+    // Sau mã đơn không được là chữ số: đơn DH...-1000 không khớp nhầm giao dịch của đơn DH...-10007.
     public static boolean contentHasCode(String content, String orderCode) {
         String k = upper(orderCode).replaceAll("[^A-Z0-9]", "");
         if (k.isEmpty()) {
@@ -298,7 +254,6 @@ public class SePayService {
         return false;
     }
 
-    /** Bỏ dấu tiếng Việt, đổi chữ HOA. */
     private static String upper(String s) {
         if (s == null) {
             return "";

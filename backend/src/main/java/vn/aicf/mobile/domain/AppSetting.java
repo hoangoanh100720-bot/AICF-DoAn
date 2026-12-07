@@ -12,7 +12,6 @@ import lombok.Setter;
 
 import java.time.LocalDateTime;
 
-/** Bảng APP_SETTINGS - cấu hình dạng khóa / giá trị. Khóa chính là chính tên cấu hình. */
 @Getter
 @Setter
 @NoArgsConstructor

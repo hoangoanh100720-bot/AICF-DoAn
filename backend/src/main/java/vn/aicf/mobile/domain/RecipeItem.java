@@ -10,7 +10,6 @@ import lombok.Getter;
 import lombok.Setter;
 import vn.aicf.mobile.common.BaseEntity;
 
-/** Bảng RECIPE_ITEMS - 1 dòng công thức: 1 phần món {@link #product} dùng {@link #quantity} đơn vị {@link #ingredient}. */
 @Getter
 @Setter
 @Entity

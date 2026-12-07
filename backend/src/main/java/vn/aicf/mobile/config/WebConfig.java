@@ -10,11 +10,6 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/**
- * Cho backend phục vụ luôn giao diện PWA trong thư mục frontend/www.
- * Lợi ích: mở http://localhost:8090 trên trình duyệt / điện thoại cùng mạng là dùng được app,
- * và PWA gọi API CÙNG NGUỒN nên không vướng CORS. (App Android vẫn có bản sao giao diện riêng bên trong.)
- */
 @Slf4j
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
@@ -36,11 +31,9 @@ public class WebConfig implements WebMvcConfigurer {
         log.info("Phục vụ giao diện PWA từ {}", location);
         registry.addResourceHandler("/**")
                 .addResourceLocations(location)
-                // Không cache lâu: sửa giao diện xong tải lại là thấy (service worker tự lo phần chạy offline)
                 .setCacheControl(CacheControl.noCache());
     }
 
-    /** Vào "/" thì trả index.html. */
     @Override
     public void addViewControllers(ViewControllerRegistry registry) {
         registry.addViewController("/").setViewName("forward:/index.html");

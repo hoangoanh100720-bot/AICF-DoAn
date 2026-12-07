@@ -7,7 +7,6 @@ import lombok.Getter;
 import lombok.Setter;
 import vn.aicf.mobile.common.BaseEntity;
 
-/** Bảng DINING_TABLES - bàn trong quán. */
 @Getter
 @Setter
 @Entity
@@ -17,7 +16,6 @@ public class DiningTable extends BaseEntity {
     @Column(nullable = false, unique = true)
     private String name;
 
-    /** Khu vực: Trong nhà, Sân vườn... */
     private String area;
 
     @Column(nullable = false)

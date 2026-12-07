@@ -10,10 +10,6 @@ import vn.aicf.mobile.repository.ProductRepository;
 import vn.aicf.mobile.web.dto.CatalogDtos.CategoryRequest;
 import vn.aicf.mobile.web.dto.CatalogDtos.CategoryResponse;
 
-/**
- * CRUD danh mục - VÍ DỤ TÁI SỬ DỤNG {@link CrudService}: chỉ viết phần riêng
- * (chép trường, đổi DTO, kiểm tra trùng tên, chặn xóa khi còn món); phần thêm/sửa/xóa/tìm đã có ở lớp cha.
- */
 @Service
 public class CategoryService extends CrudService<Category, CategoryRequest, CategoryResponse> {
 

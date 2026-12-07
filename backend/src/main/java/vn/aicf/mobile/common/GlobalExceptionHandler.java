@@ -16,23 +16,16 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.List;
 
-/**
- * BẮT LỖI TẬP TRUNG cho toàn bộ REST API ({@code @RestControllerAdvice}).
- * Controller / Service không cần try-catch: ném lỗi ra là lớp này đổi thành JSON {@link ApiError}
- * với mã HTTP phù hợp. Nhờ vậy app di động luôn nhận lỗi cùng một định dạng.
- */
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-    /** Lỗi nghiệp vụ do chính code ném ra. */
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ApiError> handleApi(ApiException e) {
         HttpStatus s = e.getStatus();
         return ResponseEntity.status(s).body(ApiError.of(s.value(), s.getReasonPhrase(), e.getMessage()));
     }
 
-    /** Dữ liệu vi phạm @NotBlank, @Min... trên DTO (khi controller dùng @Valid). */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiError> handleValidation(MethodArgumentNotValidException e) {
         List<String> details = e.getBindingResult().getFieldErrors().stream()
@@ -42,7 +35,6 @@ public class GlobalExceptionHandler {
         return ResponseEntity.badRequest().body(ApiError.of(400, "Bad Request", first, details));
     }
 
-    /** JSON sai cú pháp, sai kiểu (gửi chữ vào trường số), thiếu tham số bắt buộc. */
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class,
             MissingServletRequestParameterException.class})
     public ResponseEntity<ApiError> handleUnreadable(Exception e) {
@@ -50,14 +42,12 @@ public class GlobalExceptionHandler {
                 .body(ApiError.of(400, "Bad Request", "Không đọc được dữ liệu gửi lên (sai định dạng hoặc thiếu tham số)"));
     }
 
-    /** Đã đăng nhập nhưng không đủ vai trò (@PreAuthorize từ chối). */
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ApiError> handleDenied(AccessDeniedException e) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .body(ApiError.of(403, "Forbidden", "Bạn không có quyền thực hiện thao tác này"));
     }
 
-    /** Vi phạm ràng buộc CSDL: trùng UNIQUE, khóa ngoại (xóa danh mục còn món)... */
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ApiError> handleIntegrity(DataIntegrityViolationException e) {
         log.warn("Vi phạm ràng buộc dữ liệu: {}", e.getMostSpecificCause().getMessage());
@@ -77,7 +67,6 @@ public class GlobalExceptionHandler {
                 .body(ApiError.of(404, "Not Found", "Không tìm thấy đường dẫn " + e.getResourcePath()));
     }
 
-    /** Lỗi bất ngờ: ghi log đầy đủ để sửa, nhưng chỉ trả thông báo chung (không lộ chi tiết nội bộ). */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiError> handleOther(Exception e) {
         log.error("Lỗi không mong đợi", e);

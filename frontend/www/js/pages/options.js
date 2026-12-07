@@ -1,27 +1,9 @@
-/**
- * HỘP CHỌN SIZE / TOPPING khi chạm vào món có tùy chọn (theo web nhân viên AICF: staff/order-options.js + option-stock.js).
- *   - Nhóm "chọn 1" (vd Size M / L): nút tròn, chọn sẵn lựa chọn ĐẦU TIÊN CÒN BÁN.
- *   - Nhóm chọn nhiều (vd Topping): ô tick, không chọn gì cũng được.
- *   - Tùy chọn đang hết (ngừng bán / kho không đủ 1 phần, máy chủ trả soldOut): hiện "Hết", không chọn được.
- *     Nhóm "chọn 1" hết sạch thì không thêm món được ("Lựa chọn bắt buộc đã hết").
- * Giá tùy chọn cộng vào giá món; máy chủ kiểm tra và tính lại khi gửi đơn.
- */
 import { h } from '../core/dom.js';
 import { money } from '../core/format.js';
 import { sheet } from '../ui/components.js';
 
-/** @typedef {{id: number, groupName: string, name: string, price: number, singleChoice: boolean, categoryId: number|null, soldOut: boolean, available: boolean}} Option */
-/** @typedef {{ids: number[], text: string, price: number}} Chosen */
-
-/** Tùy chọn đang bán áp cho món p: tùy chọn chung mọi món (categoryId = null) + tùy chọn của danh mục món. */
 export const optionsFor = (p, all) => (all || []).filter((o) => o.available && (o.categoryId == null || o.categoryId === p.categoryId));
 
-/**
- * Hàm thuần (dễ kiểm thử): nhóm "chọn 1" chọn sẵn lựa chọn đầu tiên còn bán; tùy chọn hết thì khóa;
- * nhóm "chọn 1" hết sạch -> blocked.
- * @param {Option[]} options
- * @returns {{picked: number[], disabled: number[], blocked: boolean}}
- */
 export function optionStock(options) {
   const groups = groupBy(options);
   const picked = [];
@@ -34,7 +16,6 @@ export function optionStock(options) {
   return { picked, disabled: options.filter((o) => o.soldOut).map((o) => o.id), blocked };
 }
 
-/** Gom tùy chọn theo tên nhóm, giữ thứ tự máy chủ trả (nhóm, rồi thứ tự trong nhóm). */
 function groupBy(options) {
   const groups = new Map();
   for (const o of options) {
@@ -44,12 +25,6 @@ function groupBy(options) {
   return groups;
 }
 
-/**
- * Mở hộp chọn tùy chọn cho món p.
- * @param {{name: string, price: number}} p
- * @param {Option[]} options  tùy chọn áp cho món (optionsFor)
- * @returns {Promise<Chosen|null>}  null = đóng hộp, không thêm
- */
 export function chooseOptions(p, options) {
   return new Promise((resolve) => {
     const st = optionStock(options);
@@ -85,7 +60,7 @@ export function chooseOptions(p, options) {
     }
     const sh = sheet({ title: p.name, body, footer: ok, onClose: () => finish(null) });
     ok.addEventListener('click', () => {
-      const chosen = options.filter((o) => picked.has(o.id));   // giữ thứ tự nhóm như máy chủ ghi trên bill
+      const chosen = options.filter((o) => picked.has(o.id));
       finish({ ids: chosen.map((o) => o.id), text: chosen.map((o) => o.name).join(', '), price: chosen.reduce((s, o) => s + o.price, 0) });
       sh.close();
     });

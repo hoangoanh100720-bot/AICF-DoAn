@@ -19,23 +19,6 @@ import vn.aicf.mobile.web.dto.UserDtos.UserResponse;
 import java.util.Locale;
 import java.util.Optional;
 
-/**
- * Nghiệp vụ XÁC THỰC, làm việc với GOOGLE FIREBASE AUTHENTICATION:
- * <ul>
- *   <li><b>Đăng ký</b> ({@link #register}): app tạo tài khoản email + mật khẩu trên Firebase, gửi ID token lên;
- *       backend kiểm tra token rồi tạo tài khoản THU NGÂN (CASHIER) trong bảng users và báo cho chủ quán / quản lý.</li>
- *   <li><b>Đăng nhập</b>: bằng email + mật khẩu Firebase hoặc Google ({@link #loginWithFirebase}),
- *       hoặc bằng tên đăng nhập + mật khẩu của hệ thống ({@link #login}, dùng cho tài khoản mẫu).</li>
- *   <li><b>Quên mật khẩu</b>: app gọi thẳng Firebase (sendPasswordResetEmail), Firebase gửi email đặt lại
- *       mật khẩu - backend không cần làm gì.</li>
- * </ul>
- * Mọi cách đều kết thúc bằng việc cấp JWT của hệ thống ({@link #issue}), nên các API còn lại
- * không cần quan tâm người dùng đã đăng nhập theo cách nào.
- *
- * <p>Việc CHẬM không dính tới CSDL (kiểm tra mật khẩu BCrypt ~100 ms, gọi mạng tới Firebase) làm NGOÀI
- * giao dịch; chỉ phần đọc/ghi bảng users chạy trong giao dịch ngắn ({@link TransactionTemplate}).
- * Lý do: backend chỉ dùng 1 kết nối SQLite (xem application.yml).
- */
 @Service
 public class AuthService {
 
@@ -58,10 +41,7 @@ public class AuthService {
         this.permissions = permissions;
     }
 
-    /**
-     * Đăng nhập bằng tên + mật khẩu. Sai tên hay sai mật khẩu đều báo CÙNG một câu
-     * để người ngoài không dò được tên đăng nhập nào có tồn tại.
-     */
+    // Sai tên hay sai mật khẩu đều báo cùng một câu để người ngoài không dò được tên đăng nhập nào tồn tại.
     public AuthResponse login(LoginRequest r) {
         // findByUsername tự chạy trong giao dịch ngắn của repository; kiểm tra BCrypt sau khi đã trả kết nối
         User u = users.findByUsername(r.username().trim().toLowerCase(Locale.ROOT))
@@ -73,17 +53,6 @@ public class AuthService {
         return issue(u);
     }
 
-    /**
-     * ĐĂNG KÝ tài khoản mới bằng Firebase Authentication (email + mật khẩu):
-     * <ol>
-     *   <li>App gọi Firebase createUserWithEmailAndPassword -> Firebase lưu email + mật khẩu (băm phía Google).</li>
-     *   <li>App gửi ID token + họ tên lên đây; backend kiểm tra token với Firebase -> lấy uid, email.</li>
-     *   <li>Email đã có tài khoản trong quán (chủ quán tạo trước) -> chỉ gắn uid Firebase vào tài khoản đó.
-     *       Chưa có -> tạo tài khoản NHÂN VIÊN, tên đăng nhập sinh từ email, báo cho chủ quán / quản lý
-     *       (họ có thể khóa ở màn Nhân viên nếu không phải người của quán).</li>
-     *   <li>Cấp JWT -> đăng ký xong là vào app luôn.</li>
-     * </ol>
-     */
     public AuthResponse register(RegisterRequest r) {
         FirebaseToken token = firebase.verifyIdToken(r.idToken());   // gọi mạng tới Firebase, ngoài giao dịch
         String email = blankToNull(token.getEmail());
@@ -102,7 +71,7 @@ public class AuthService {
                 u.setEmail(normalized);
                 u.setFullName(r.fullName().trim());
                 u.setPhone(blankToNull(r.phone()));
-                u.setRole(Role.CASHIER);   // tự đăng ký = vai trò thấp; chủ quán đổi lại ở mục Nhân viên
+                u.setRole(Role.CASHIER);
                 created[0] = true;
             } else if (!u.isActive()) {
                 throw ApiException.forbidden("Tài khoản đã bị khóa, vui lòng liên hệ chủ quán");
@@ -118,7 +87,6 @@ public class AuthService {
         return issue(saved);
     }
 
-    /** Tên đăng nhập sinh từ phần trước @ của email, thêm số nếu đã có người dùng: an.nguyen, an.nguyen2... */
     private String uniqueUsername(String email) {
         String base = email.substring(0, email.indexOf('@')).replaceAll("[^a-z0-9._-]", "");
         if (base.isBlank()) {
@@ -131,15 +99,6 @@ public class AuthService {
         return name;
     }
 
-    /**
-     * Đăng nhập qua Firebase (email + mật khẩu, hoặc Google):
-     * <ol>
-     *   <li>Kiểm tra ID token với Firebase -> lấy uid, email, ảnh.</li>
-     *   <li>Tìm tài khoản theo firebase_uid; chưa có thì theo EMAIL mà chủ quán đã nhập khi tạo tài khoản.</li>
-     *   <li>Không có tài khoản nào khớp -> từ chối (403): người lạ không tự vào được app của quán.</li>
-     *   <li>Cấp JWT của hệ thống.</li>
-     * </ol>
-     */
     public AuthResponse loginWithFirebase(String idToken) {
         FirebaseToken token = firebase.verifyIdToken(idToken);   // gọi mạng tới Firebase, ngoài giao dịch
         String email = blankToNull(token.getEmail());

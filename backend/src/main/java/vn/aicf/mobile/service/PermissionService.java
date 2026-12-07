@@ -20,20 +20,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * PHÂN QUYỀN THEO VAI TRÒ (tick quyền như AICF).                                           [Khối 2 - TV1]
- *
- * <p>Bảng role_permissions được đọc 1 lần vào BỘ NHỚ ĐỆM (cache) vì JwtAuthFilter hỏi quyền ở MỌI request;
- * chủ quán sửa tick thì xóa cache, lần hỏi sau đọc lại -> có hiệu lực ngay ở request tiếp theo,
- * nhân viên không phải đăng xuất (app tải lại quyền khi mở / khi về foreground).
- *
- * <p>Luật cố định (không tick được):
- * <ul>
- *   <li>ADMIN (chủ quán) luôn có MỌI quyền - tránh trường hợp bỏ nhầm tick làm cả quán không ai vào được Cài đặt.</li>
- *   <li>Màn Phân quyền chỉ chủ quán mở được (SecurityConfig: /api/permissions/** = ROLE_ADMIN).</li>
- * </ul>
- * Các khối khác dùng: {@link #of} (bộ lọc JWT), {@link #rolesWith} (NotificationService gửi thông báo cho ai có quyền X).
- */
 @Service
 public class PermissionService {
 
@@ -42,7 +28,6 @@ public class PermissionService {
     private final RolePermissionRepository repo;
     private final TransactionTemplate tx;
 
-    /** Vai trò -> tập quyền. null = chưa đọc / vừa sửa, lần sau đọc lại từ CSDL. volatile: nhiều luồng request cùng đọc. */
     private volatile Map<Role, Set<Perm>> cache;
 
     public PermissionService(RolePermissionRepository repo, TransactionTemplate tx) {
@@ -50,14 +35,10 @@ public class PermissionService {
         this.tx = tx;
     }
 
-    // ===================== Hỏi quyền (dùng ở khắp nơi) =====================
-
-    /** Các quyền của 1 vai trò. Chủ quán = tất cả. */
     public Set<Perm> of(Role role) {
         return role == Role.ADMIN ? ALL : table().getOrDefault(role, Set.of());
     }
 
-    /** Các vai trò đang có quyền này (luôn gồm ADMIN). Dùng để chọn người nhận thông báo. */
     public Set<Role> rolesWith(Perm perm) {
         Set<Role> roles = EnumSet.of(Role.ADMIN);
         table().forEach((role, perms) -> {
@@ -68,9 +49,6 @@ public class PermissionService {
         return roles;
     }
 
-    // ===================== Màn Phân quyền (chỉ chủ quán) =====================
-
-    /** Bảng tick đầy đủ: danh sách quyền (theo nhóm) + quyền hiện tại của từng vai trò. */
     public Matrix matrix() {
         List<PermInfo> perms = Arrays.stream(Perm.values())
                 .map(p -> new PermInfo(p, p.group(), p.label())).toList();
@@ -79,7 +57,6 @@ public class PermissionService {
         return new Matrix(perms, roles);
     }
 
-    /** Ghi lại toàn bộ tick của 1 vai trò (xóa hết rồi ghi danh sách mới - đơn giản, không sợ sót). */
     public RolePerms update(Role role, Collection<Perm> perms) {
         if (role == Role.ADMIN) {
             throw ApiException.badRequest("Chủ quán luôn có mọi quyền, không sửa được");
@@ -93,7 +70,6 @@ public class PermissionService {
         return new RolePerms(role, role.label(), true, of(role));
     }
 
-    /** "Khôi phục mặc định": ghi lại quyền mặc định khai báo trong enum Perm cho cả 5 vai trò. */
     public Matrix resetDefaults() {
         tx.executeWithoutResult(s -> {
             repo.deleteAllInBatch();
@@ -103,12 +79,6 @@ public class PermissionService {
         return matrix();
     }
 
-    // ===================== Bộ nhớ đệm =====================
-
-    /**
-     * Đọc bảng vào bộ nhớ (lần đầu, hoặc sau khi sửa). Bảng TRỐNG = CSDL mới chạy V4 lần đầu
-     * -> ghi quyền mặc định. synchronized: 2 request đến cùng lúc thì chỉ 1 request đọc / ghi.
-     */
     private synchronized Map<Role, Set<Perm>> table() {
         Map<Role, Set<Perm>> t = cache;
         if (t != null) {
@@ -129,7 +99,6 @@ public class PermissionService {
         return t;
     }
 
-    /** Các dòng quyền mặc định lấy từ enum Perm (mỗi quyền x mỗi vai trò mặc định của nó). */
     private static List<RolePermission> defaultRows() {
         return Arrays.stream(Perm.values())
                 .flatMap(p -> p.defaults().stream().map(r -> new RolePermission(r, p)))

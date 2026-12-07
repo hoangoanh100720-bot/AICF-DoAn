@@ -17,32 +17,10 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import java.util.List;
 import java.util.Map;
 
-/**
- * CONTROLLER REST TỔNG QUÁT - sinh sẵn 5 API chuẩn REST cho 1 tài nguyên:
- *
- * <pre>
- *   Phương thức  Đường dẫn           Ý nghĩa                     Mã trả về
- *   GET          /api/{tài-nguyên}       Lấy danh sách (có lọc)      200 OK
- *   GET          /api/{tài-nguyên}/{id}  Lấy 1 bản ghi               200 OK  | 404
- *   POST         /api/{tài-nguyên}       Thêm mới                    201 Created | 400 | 409
- *   PUT          /api/{tài-nguyên}/{id}  Sửa                         200 OK  | 400 | 404 | 409
- *   DELETE       /api/{tài-nguyên}/{id}  Xóa                         204 No Content | 404 | 409
- * </pre>
- *
- * Lớp con chỉ cần gắn {@code @RestController @RequestMapping("/api/...")} và trả về service tương ứng.
- * Quyền truy cập (ai được thêm/sửa/xóa) cấu hình tập trung theo đường dẫn trong SecurityConfig:
- * thực đơn, bàn, size / topping cần quyền MENU_MANAGE; nguyên liệu cần INVENTORY_MANAGE.
- *
- * @param <REQ> DTO nhận vào
- * @param <RES> DTO trả ra
- */
 public abstract class CrudController<REQ, RES> {
 
-    /** Service CRUD mà controller này dùng. */
     protected abstract CrudService<?, REQ, RES> service();
 
-    // @Operation viết 1 lần ở lớp cha; OpenApiConfig.crudSummaries() tự thêm tên tài nguyên vào câu mô tả
-    // ("Lấy danh sách" -> "Lấy danh sách món") cho từng nhóm Danh mục, Món, Bàn trên trang Swagger.
     // @Parameter(hidden = true): ẩn tham số dạng Map (Swagger không vẽ được); lớp con nào có bộ lọc
     // thì tự khai báo từng tham số (xem ProductController).
     @GetMapping

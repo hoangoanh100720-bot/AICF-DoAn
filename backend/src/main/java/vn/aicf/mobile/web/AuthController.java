@@ -16,24 +16,6 @@ import vn.aicf.mobile.web.dto.AuthDtos.AuthResponse;
 import vn.aicf.mobile.web.dto.AuthDtos.FirebaseLoginRequest;
 import vn.aicf.mobile.web.dto.AuthDtos.LoginRequest;
 
-/**
- * API XÁC THỰC (không cần đăng nhập).
- * <pre>
- *   POST /api/auth/register   đăng ký bằng Firebase (email + mật khẩu)  -> 201 + token | 401 | 403 (bị khóa) | 503
- *   POST /api/auth/firebase   đăng nhập Firebase (email hoặc Google)    -> 200 + token | 401 | 403 (chưa đăng ký) | 503
- *   POST /api/auth/login      đăng nhập tên + mật khẩu của hệ thống     -> 200 + token | 401 | 403 (bị khóa)
- * </pre>
- * Quên mật khẩu không cần API: app gọi thẳng Firebase sendPasswordResetEmail, Firebase gửi email đặt lại mật khẩu.
- * Controller chỉ nhận request, kiểm tra dữ liệu (@Valid) rồi giao cho Service - không chứa nghiệp vụ.
- *
- * <p>Các chú thích dành cho SWAGGER (chỉ ảnh hưởng trang tài liệu /swagger-ui.html, không đổi cách API chạy):
- * <ul>
- *   <li>{@code @Tag} đặt trên lớp: tên NHÓM chứa các API của controller này trên trang Swagger.</li>
- *   <li>{@code @Operation(summary = ...)} đặt trên từng hàm: dòng mô tả hiện cạnh đường dẫn API.</li>
- *   <li>{@code @SecurityRequirements()} rỗng: API này không cần token (Swagger bỏ biểu tượng ổ khóa).</li>
- * </ul>
- * Mọi controller khác dùng cùng cách này (xem giải thích đầy đủ ở config/OpenApiConfig.java).
- */
 @Tag(name = "01. Xác thực", description = "Đăng ký / đăng nhập bằng Google Firebase Authentication hoặc tên đăng nhập + mật khẩu, nhận JWT")
 @RestController
 @RequestMapping("/api/auth")
@@ -47,8 +29,6 @@ public class AuthController {
 
     @PostMapping("/login")
     @SecurityRequirements
-    // Swagger: dòng mô tả hiện cạnh "POST /api/auth/login"; thư viện tự đọc thêm kiểu dữ liệu
-    // LoginRequest (các trường + điều kiện @NotBlank) để vẽ mẫu JSON cần gửi
     @Operation(summary = "Đăng nhập bằng tên đăng nhập + mật khẩu",
             description = "Tài khoản mẫu: chu/chu123 (chủ quán), quanly/quanly123 (quản lý), nhanvien/nhanvien123 (nhân viên). "
                     + "Chép giá trị token rồi bấm nút Authorize ở đầu trang.")

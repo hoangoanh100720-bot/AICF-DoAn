@@ -9,25 +9,12 @@ import vn.aicf.mobile.domain.Product;
 
 import java.util.List;
 
-/** Truy vấn bảng PRODUCTS. */
 public interface ProductRepository extends JpaRepository<Product, Long> {
 
-    /**
-     * Ghi đè findAll để nạp luôn danh mục bằng 1 câu JOIN (EntityGraph),
-     * tránh lỗi "N+1 truy vấn" (mỗi món lại chạy thêm 1 câu lấy danh mục).
-     */
     @Override
     @EntityGraph(attributePaths = "category")
     List<Product> findAll(Sort sort);
 
-    /**
-     * Tìm món có lọc - viết bằng JPQL (truy vấn trên Entity, không phải trên bảng).
-     * Tham số null nghĩa là "không lọc theo tiêu chí đó".
-     *
-     * @param categoryId    lọc theo danh mục (null = mọi danh mục)
-     * @param keyword       từ khóa trong tên món, ĐÃ đổi chữ thường (null = không lọc)
-     * @param onlyAvailable true = chỉ lấy món đang bán
-     */
     @Query("""
             SELECT p FROM Product p JOIN FETCH p.category c
             WHERE (:categoryId IS NULL OR c.id = :categoryId)
@@ -39,6 +26,5 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
                          @Param("keyword") String keyword,
                          @Param("onlyAvailable") boolean onlyAvailable);
 
-    /** Đếm món trong 1 danh mục (không cho xóa danh mục còn món). */
     long countByCategoryId(Long categoryId);
 }

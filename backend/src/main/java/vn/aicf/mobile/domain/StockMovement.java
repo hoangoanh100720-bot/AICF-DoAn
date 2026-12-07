@@ -12,14 +12,12 @@ import lombok.Getter;
 import lombok.Setter;
 import vn.aicf.mobile.common.BaseEntity;
 
-/** Bảng STOCK_MOVEMENTS - 1 lần tồn kho thay đổi (xuất khi pha món, nhập hàng, kiểm kho). */
 @Getter
 @Setter
 @Entity
 @Table(name = "stock_movements")
 public class StockMovement extends BaseEntity {
 
-    /** Lý do thay đổi tồn kho. */
     public enum Reason {
         SALE("Pha món"), IMPORT("Nhập hàng"), ADJUST("Kiểm kho");
 
@@ -38,7 +36,6 @@ public class StockMovement extends BaseEntity {
     @JoinColumn(name = "ingredient_id", nullable = false)
     private Ingredient ingredient;
 
-    /** Âm = xuất, dương = nhập. */
     @Column(name = "change_qty", nullable = false)
     private double changeQty;
 
@@ -46,7 +43,6 @@ public class StockMovement extends BaseEntity {
     @Column(nullable = false)
     private Reason reason;
 
-    /** Món đã pha (với SALE) - dùng để mỗi món chỉ bị trừ kho 1 lần. */
     @Column(name = "order_item_id")
     private Long orderItemId;
 

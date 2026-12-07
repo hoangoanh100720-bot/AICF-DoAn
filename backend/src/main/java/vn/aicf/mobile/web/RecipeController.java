@@ -13,14 +13,6 @@ import vn.aicf.mobile.service.InventoryService;
 import vn.aicf.mobile.web.dto.InventoryDtos.RecipeRequest;
 import vn.aicf.mobile.web.dto.InventoryDtos.RecipeResponse;
 
-/**
- * API CÔNG THỨC MÓN (cùng nhóm "11. Nguyên liệu" trên Swagger):
- * <pre>
- *   GET /api/products/{id}/recipe   1 phần món dùng bao nhiêu nguyên liệu            đã đăng nhập
- *   PUT /api/products/{id}/recipe   thay toàn bộ công thức (rỗng = bỏ công thức)      INVENTORY_MANAGE
- * </pre>
- * Quầy pha chế bấm "Xong" -> kho tự trừ theo công thức này (InventoryService.deductForReadyOrder).
- */
 @Tag(name = "11. Nguyên liệu")
 @RestController
 @RequestMapping("/api/products/{id}/recipe")

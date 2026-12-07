@@ -14,14 +14,6 @@ import vn.aicf.mobile.web.dto.SePayDtos.PaymentCheck;
 import vn.aicf.mobile.web.dto.SePayDtos.SePaySettings;
 import vn.aicf.mobile.web.dto.SePayDtos.SePaySettingsRequest;
 
-/**
- * API THANH TOÁN SEPAY - tự xác nhận "đã thu" khi tiền chuyển khoản về (giải thích ở {@link SePayService}).
- * <pre>
- *   POST /api/payments/sepay/check/{orderId}  app hỏi: bill đã nhận tiền chưa (đang hiện mã QR)   đã đăng nhập
- *   GET  /api/settings/sepay                  đã nối SePay chưa (không trả token)                  SETTINGS
- *   PUT  /api/settings/sepay                  lưu / xóa API Token                                   SETTINGS
- * </pre>
- */
 @Tag(name = "13. Thanh toán chuyển khoản", description = "Tài khoản nhận tiền VietQR; SePay tự xác nhận khi tiền về")
 @RestController
 public class SePayController {

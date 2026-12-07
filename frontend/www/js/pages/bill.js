@@ -1,13 +1,3 @@
-/**
- * BILL CỦA 1 BÀN / 1 ĐƠN MANG ĐI (hộp thoại tràn màn hình) - giống "bill bàn" trong app nhân viên AICF.
- *   - Bàn trống / đơn mang đi mới: mở thẳng màn chọn món; gửi xong thì tạo bill (POST /api/orders).
- *   - Bill đang mở: danh sách món + tổng, các nút Thêm món (POST /{id}/items), bước tiếp theo
- *     (Bắt đầu pha / Xong / Đã mang ra - PATCH /{id}/status), Hủy đơn, Thu tiền (POST /{id}/pay).
- *   - Bớt món gọi nhầm: chỉ món CHƯA PHA, khi bill còn "Chờ pha" (DELETE /{id}/items/{itemId}).
- *   - Mỗi món có trạng thái riêng (items[].stage): khách gọi thêm thì các ly đã mang ra vẫn ghi "Đã mang ra".
- *   - Hủy đơn phải chọn / gõ lý do. Nhân viên chỉ hủy được bill chưa có món nào pha.
- * Bill tự làm mới mỗi 5 giây (nhân viên khác có thể vừa bấm "Xong" ở quầy pha chế).
- */
 import { BOARD_REFRESH_MS } from '../config.js';
 import { h, mount } from '../core/dom.js';
 import { can, CANCEL_REASONS, hm, ITEM_STAGE, money, NEXT_STEP, PAYMENT_LABEL } from '../core/format.js';
@@ -18,13 +8,6 @@ import { icon } from '../ui/icons.js';
 import { openPayment } from './payment.js';
 import { openPicker } from './picker.js';
 
-/**
- * @param {object} o
- * @param {number|null} [o.orderId]   bill đang mở (null = bill mới)
- * @param {number|null} [o.tableId]   bàn (null = mang đi)
- * @param {string} o.title            vd "Bàn 03" / "Đơn mang về"
- * @param {() => void} [o.onClosed]   gọi khi đóng (vd làm mới sơ đồ bàn)
- */
 export function openBill({ orderId = null, tableId = null, title, onClosed }) {
   const st = { orderId, order: null, sig: '' };
   let refresher = null;
@@ -41,10 +24,9 @@ export function openBill({ orderId = null, tableId = null, title, onClosed }) {
   if (st.orderId) refresher = poll(reload, BOARD_REFRESH_MS);
   else {
     render();
-    setTimeout(() => addItems(true), 0);   // bàn trống: vào thẳng màn chọn món
+    setTimeout(() => addItems(true), 0);
   }
 
-  /** Chạy 1 thao tác: khóa nút -> gọi API -> báo -> làm mới bill. */
   const act = (btn, run, success) => async () => {
     btn.disabled = true;
     try {
@@ -66,9 +48,7 @@ export function openBill({ orderId = null, tableId = null, title, onClosed }) {
       return;
     }
     const open = o.status !== 'COMPLETED' && o.status !== 'CANCELLED';
-    // Chỉ bớt được món chưa pha (món đã pha xong / đã mang ra: đồ đã làm, kho đã trừ) - luật ở backend
     const canRemove = (i) => open && o.status === 'NEW' && !o.paid && o.items.length > 1 && i.stage === 'PENDING';
-    // Bill có món ở nhiều trạng thái (vd đã mang ra 2 ly + 1 ly gọi thêm) thì ghi trạng thái từng món
     const mixed = open && new Set(o.items.map((i) => i.stage)).size > 1;
     sh.setTitle((o.tableName || 'Mang về') + ' · ' + o.code.slice(-4));
     mount(sh.body,
@@ -103,12 +83,10 @@ export function openBill({ orderId = null, tableId = null, title, onClosed }) {
 
   function openFooter(o) {
     const user = appState.get().user;
-    // Bắt đầu pha / Xong cần quyền Pha chế (KITCHEN); "Đã mang ra" thì ai làm đơn cũng bấm được
     const step = NEXT_STEP[o.status];
     const next = step && (step.status === 'SERVED' || can(user, 'KITCHEN')) ? step : null;
     const nextBtn = next ? h('button', { class: 'btn btn-' + next.kind, type: 'button', 'data-act': 'next' }, next.label) : null;
     if (nextBtn) nextBtn.addEventListener('click', act(nextBtn, () => orderRepo.setStatus(o.id, next.status)));
-    // Nhân viên chỉ hủy được bill chưa có món nào pha; người có quyền ORDER_CANCEL hủy được mọi bill chưa thu tiền (luật ở backend)
     const madeSome = o.items.some((i) => i.stage !== 'PENDING');
     const canCancel = !o.paid && (can(user, 'ORDER_CANCEL') || (o.status === 'NEW' && !madeSome && can(user, 'ORDER')));
     const cancelBtn = canCancel ? h('button', { class: 'btn btn-ghost danger', type: 'button', 'data-act': 'cancel' }, 'Hủy đơn') : null;
@@ -129,14 +107,12 @@ export function openBill({ orderId = null, tableId = null, title, onClosed }) {
         onclick: () => openPayment(o, () => after()) }, 'Thu tiền ' + money(o.totalAmount)));
   }
 
-  /** auto = vừa chạm vào bàn trống: đóng màn chọn món mà chưa chọn gì thì đóng luôn bill. */
   function addItems(auto = false) {
     openPicker({
       target: st.orderId ? 'order:' + st.orderId : tableId ? 'table:' + tableId : 'takeaway',
       title: title + ' · Chọn món',
       okText: st.orderId ? 'Thêm vào bill' : 'Gửi pha chế',
       onCancel: auto ? () => { if (!st.order) sh.close(); } : null,
-      // requestId: mã chống gửi trùng của phiếu - mạng chậm bấm gửi lại cũng không thêm món / mở bill lần 2
       onSubmit: async (items, requestId) => {
         const o = st.orderId
           ? await orderRepo.addItems(st.orderId, items, requestId)

@@ -52,7 +52,7 @@ flowchart TB
         direction LR
         FA["Firebase Auth<br/>đăng nhập Google"]
         FCM["Firebase Cloud Messaging<br/>thông báo đẩy"]
-        AI["Gemini / Claude<br/>Trợ lý AI"]
+        AI["Gemini<br/>Trợ lý AI"]
     end
 
     APP -- "① tải giao diện (PWA)" --> WEB
@@ -410,18 +410,15 @@ sequenceDiagram
 
 ## 12. Trợ lý AI
 
-Tận dụng thiết kế Trợ lý AI của dự án AICF: chọn nhà cung cấp (Strategy), AI chỉ lấy số liệu qua **công cụ** (function calling), lỗi thì tự chuyển sang chế độ cơ bản.
+Tận dụng thiết kế Trợ lý AI của dự án AICF: AI (Gemini) chỉ lấy số liệu qua **công cụ** (function calling), lỗi thì tự chuyển sang chế độ cơ bản.
 
 ```mermaid
 flowchart TD
     Q(["Người dùng gửi câu hỏi<br/>POST /api/chat"]) --> H["Lấy 12 lượt chat gần nhất<br/>+ lưu câu hỏi vào chat_messages"]
-    H --> K{"Dịch vụ AI đang chọn<br/>đã có khóa API?"}
+    H --> K{"Đã có khóa API Gemini?"}
     K -- "Chưa" --> OFF
-    K -- "Có" --> P{"ai.provider"}
-    P -- "gemini" --> GEM["GeminiProvider<br/>(REST)"]
-    P -- "claude" --> CLA["ClaudeProvider<br/>(SDK anthropic-java)"]
+    K -- "Có" --> GEM["GeminiProvider<br/>(REST)"]
     GEM --> L1
-    CLA --> L1
     L1["① Gửi cho AI: lời dặn hệ thống (tên, vai trò người hỏi) + lịch sử + câu hỏi<br/>+ công cụ được phép theo vai trò"] --> L2{"② AI muốn<br/>gọi công cụ?"}
     L2 -- "Có" --> L3["③ AiToolRegistry chạy công cụ<br/>(kiểm tra quyền lần 2), lấy số liệu thật"]
     L3 -- "④ gửi kết quả JSON, lặp lại<br/>(tối đa 6 vòng)" --> L1

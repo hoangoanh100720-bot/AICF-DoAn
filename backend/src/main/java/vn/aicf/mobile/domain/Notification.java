@@ -15,7 +15,6 @@ import lombok.Setter;
 
 import java.time.LocalDateTime;
 
-/** Bảng NOTIFICATIONS - hộp thư thông báo trong app (luôn lưu, kể cả khi chưa bật Firebase). */
 @Getter
 @Setter
 @Entity
@@ -26,7 +25,6 @@ public class Notification {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    /** Người nhận. */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
@@ -37,7 +35,6 @@ public class Notification {
     @Column(nullable = false)
     private String body;
 
-    /** Đơn liên quan (chỉ lưu id, không cần nạp cả đơn). */
     @Column(name = "order_id")
     private Long orderId;
 

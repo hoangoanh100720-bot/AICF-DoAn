@@ -20,22 +20,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * CRUD món + tìm kiếm / lọc. Kế thừa {@link CrudService}, ghi đè thêm {@link #findAll(Map)} để hỗ trợ:
- * <pre>
- *   GET /api/products?categoryId=1          món thuộc danh mục 1
- *   GET /api/products?q=sữa                 món có chữ "sữa" trong tên
- *   GET /api/products?available=true        chỉ món đang bán
- * </pre>
- * Mỗi món trả về kèm cờ {@code bestSeller}: thuộc top {@value #BEST_SELLER_COUNT} món bán nhiều nhất
- * {@value #BEST_SELLER_DAYS} ngày qua (tính từ đơn đã thu tiền) - app gắn nhãn "Bán chạy" như thực đơn của AICF.
- */
 @Service
 public class ProductService extends CrudService<Product, ProductRequest, ProductResponse> {
 
     static final int BEST_SELLER_COUNT = 3;
     static final int BEST_SELLER_DAYS = 30;
-    /** Danh sách món bán chạy chỉ tính lại sau mỗi phút (tránh chạy câu thống kê cho từng món). */
     private static final long BEST_SELLER_CACHE_MS = 60_000;
 
     private final ProductRepository products;
@@ -94,7 +83,6 @@ public class ProductService extends CrudService<Product, ProductRequest, Product
                 p.getName(), p.getDescription(), p.getPrice(), p.getImageUrl(), p.isAvailable(), bestSellerIds().contains(p.getId()));
     }
 
-    /** Id các món bán chạy (lưu tạm 1 phút). Luôn được gọi trong giao dịch của hàm đọc / ghi món. */
     private Set<Long> bestSellerIds() {
         long now = System.currentTimeMillis();
         if (now - bestSellersAt > BEST_SELLER_CACHE_MS) {

@@ -1,11 +1,3 @@
-/**
- * PHA CHẾ - màn của quầy bar (giống màn "Pha chế" của app nhân viên AICF):
- * 3 thẻ Chờ pha (n) / Đang pha (n) / Đã xong (n); mỗi bill 1 thẻ, bill chờ quá 10 phút viền đỏ.
- * Thẻ chỉ liệt kê món CẦN LÀM (items[].stage = PENDING) - khách gọi thêm thì quầy chỉ thấy món mới,
- * không thấy lại các ly đã mang ra; cột "Đã xong" liệt kê món chờ mang ra (stage = READY).
- * Nút trên thẻ: Bắt đầu / Xong / Đã mang ra  -> PATCH /api/orders/{id}/status.
- * Dữ liệu: GET /api/orders/active, tự làm mới mỗi 5 giây; có bill mới thì điện thoại rung nhẹ.
- */
 import { BOARD_REFRESH_MS } from '../config.js';
 import { h, mount } from '../core/dom.js';
 import { minutesSince } from '../core/format.js';
@@ -22,8 +14,8 @@ const COLS = [
 
 export function render(ctx) {
   let orders = [];
-  let tab = null;          // null = tự chọn cột đầu tiên có bill
-  let known = null;        // id các bill "Chờ pha" lần trước (để biết có bill mới)
+  let tab = null;
+  let known = null;
   const seg = h('div', { class: 'st-seg' });
   const list = h('div', { class: 'st-cards' }, spinner());
   const err = h('p', { class: 'form-error', role: 'alert' });
@@ -63,7 +55,7 @@ export function render(ctx) {
         where(o) + ' · ' + cups + ' ly'),
       h('p', { class: late ? 'bad-text' : 'note' }, o.code + ' · ' + wait + ' phút · ' + o.createdByName),
       h('ul', { class: 'st-frame-items' }, show.map((i) => h('li', null, h('strong', null, i.quantity + ' × ' + i.productName),
-        i.optionsText ? h('span', { class: 'st-opts' }, ' · ' + i.optionsText) : null,   // size / topping: quầy phải thấy rõ
+        i.optionsText ? h('span', { class: 'st-opts' }, ' · ' + i.optionsText) : null,
         i.note ? h('span', { class: 'st-note-line' }, ' — ' + i.note) : null))),
       servedCups ? h('p', { class: 'note', 'data-served': servedCups }, 'Gọi thêm · đã mang ra trước ' + servedCups + ' ly') : null,
       o.note ? h('p', { class: 'st-note-line' }, '📝 ' + o.note) : null,
@@ -86,7 +78,6 @@ export function render(ctx) {
       orders = await orderRepo.active();
       err.textContent = '';
     } catch (e) {
-      // status 0 = không tới được máy chủ; còn lại là máy chủ trả lỗi (hết quyền, lỗi máy chủ...) -> ghi rõ lý do + giờ
       const at = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
       err.textContent = e?.status === 0 ? '⚠ Mất kết nối máy chủ, đang thử lại…'
         : '⚠ Không tải lại được lúc ' + at + ': ' + (e?.message || 'lỗi máy chủ') + '. Danh sách dưới đây có thể đã cũ.';
@@ -94,7 +85,7 @@ export function render(ctx) {
     }
     const ids = new Set(orders.filter((o) => o.status === 'NEW').map((o) => o.id));
     if (known && [...ids].some((id) => !known.has(id))) {
-      navigator.vibrate?.(250);   // có bill mới
+      navigator.vibrate?.(250);
       toast('Có bill mới cần pha', 'info');
     }
     known = ids;

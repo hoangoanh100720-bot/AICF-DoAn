@@ -1,8 +1,3 @@
-/**
- * THỰC ĐƠN & BÀN (chủ quán / quản lý): 4 thẻ Món / Topping / Danh mục / Bàn.
- * Cả 4 đều dựng từ crudPage() - VÍ DỤ TÁI SỬ DỤNG phía app: mỗi mục chỉ cần mô tả trường form và cách hiển thị 1 thẻ,
- * còn danh sách / thêm / sửa / xóa / xác nhận / báo lỗi đã có sẵn (giống CrudController + CrudService ở backend).
- */
 import { h, mount } from '../core/dom.js';
 import { money } from '../core/format.js';
 import { categoryRepo, ingredientRepo, optionRepo, productRepo, tableRepo } from '../data/repositories.js';
@@ -13,7 +8,6 @@ const RESOURCES = {
   products: () => crudPage({
     singular: 'món', repo: productRepo, emptyIcon: 'coffee',
     defaults: { available: true },
-    // Trường "Danh mục" là ô chọn: danh sách lựa chọn tải từ máy chủ mỗi lần mở form
     fields: async () => [
       { name: 'name', label: 'Tên món', required: true },
       { name: 'categoryId', label: 'Danh mục', type: 'select', required: true,
@@ -31,7 +25,6 @@ const RESOURCES = {
     }),
   }),
 
-  // Size / topping: giá cộng vào món; áp cho 1 danh mục hoặc mọi món; có thể trừ kho 1 nguyên liệu (pages/options.js khi gọi món)
   options: () => crudPage({
     singular: 'tùy chọn', repo: optionRepo, emptyIcon: 'coffee',
     defaults: { price: 0, singleChoice: false, available: true, sortOrder: 0 },

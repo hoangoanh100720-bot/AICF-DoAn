@@ -15,15 +15,11 @@ import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
 
-/** DTO cho 2 nhóm API /api/attendance (chấm công) và /api/hr (lịch ca, đơn từ).            [Khối 10 - TV4] */
 public final class HrDtos {
 
     private HrDtos() {
     }
 
-    // ============================== Chấm công ==============================
-
-    /** 1 ngày chấm công. onBreak = đang nghỉ giữa ca. */
     public record AttendanceResponse(Long id, Long userId, String fullName, LocalDate workDate,
                                      LocalDateTime checkIn, LocalDateTime checkOut, boolean onBreak,
                                      int breakMinutes, int lateMinutes, int earlyMinutes, Integer workedMinutes) {
@@ -35,37 +31,26 @@ public final class HrDtos {
         }
     }
 
-    /**
-     * Màn Chấm công của tôi hôm nay.
-     * state: NOT_IN (chưa vào ca) | WORKING (đang làm) | ON_BREAK (đang nghỉ giữa ca) | DONE (đã ra ca).
-     */
     public record TodayResponse(@Schema(example = "WORKING") String state, AttendanceResponse record,
                                 ScheduleResponse schedule) {
     }
 
-    /** 1 dòng bảng công tháng: tổng giờ, đi trễ, lương = giờ x lương giờ, trừ tạm ứng đã duyệt. */
     public record MonthRow(Long userId, String fullName, Role role, String roleLabel,
                            int days, int workedMinutes, int lateCount, int lateMinutes, int earlyCount,
                            long hourlyRate, long salary, long advances, long netPay) {
     }
 
-    /** GET /api/attendance/month: bảng công (người có HR_MANAGE thấy cả quán) + chi tiết từng ngày của 1 người. */
     public record MonthReport(@Schema(example = "2026-12") String month, List<MonthRow> rows, List<AttendanceResponse> days) {
     }
 
-    /** Lương giờ theo vai trò (đồng / giờ). */
     public record RatesRequest(@NotNull(message = "gửi bảng lương giờ")
                                @Schema(example = "{\"CASHIER\":25000,\"BARISTA\":27000,\"MANAGER\":35000}") Map<Role, Long> rates) {
     }
 
-    /** Bảng chấm công hôm nay của cả quán (khối Báo cáo / AI đọc). */
     public record TodayBoard(int scheduled, int checkedIn, int working, int onBreak, int late,
                              List<AttendanceResponse> records) {
     }
 
-    // ============================== Lịch ca ==============================
-
-    /** PUT /api/hr/schedule: xếp / sửa ca của 1 người trong 1 ngày (đã có thì sửa). */
     public record ScheduleRequest(
             @NotNull(message = "chọn nhân viên") Long userId,
             @Schema(example = "2026-12-07") @NotNull(message = "chọn ngày") LocalDate workDate,
@@ -84,16 +69,12 @@ public final class HrDtos {
         }
     }
 
-    /** POST /api/hr/schedule/copy-week: chép lịch 7 ngày bắt đầu từ fromDate sang 7 ngày kế tiếp. */
     public record CopyWeekRequest(@Schema(example = "2026-11-30") @NotNull(message = "chọn ngày đầu tuần") LocalDate fromDate) {
     }
 
     public record CopyWeekResult(int copied, @Schema(description = "Ngày đích đã có lịch của người đó -> giữ nguyên") int skipped) {
     }
 
-    // ============================== Đơn xin nghỉ / tạm ứng ==============================
-
-    /** POST /api/hr/requests. LEAVE cần fromDate, toDate; ADVANCE cần amount. */
     public record CreateRequest(
             @Schema(example = "LEAVE") @NotNull(message = "chọn loại đơn") StaffRequest.Type type,
             @Schema(example = "2026-12-10") LocalDate fromDate,
@@ -102,7 +83,6 @@ public final class HrDtos {
             @Schema(example = "Về quê có việc") @NotBlank(message = "ghi lý do") @Size(max = 300) String reason) {
     }
 
-    /** POST /api/hr/requests/{id}/decide. */
     public record DecideRequest(boolean approve, @Size(max = 200) String note) {
     }
 

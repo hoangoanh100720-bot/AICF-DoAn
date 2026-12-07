@@ -13,16 +13,11 @@ import vn.aicf.mobile.domain.User;
 import java.time.LocalDateTime;
 import java.util.Set;
 
-/** DTO cho nhóm API người dùng /api/users. */
 public final class UserDtos {
 
     private UserDtos() {
     }
 
-    /**
-     * Thông tin người dùng trả về cho app (KHÔNG có mật khẩu).
-     * permissions: quyền theo vai trò (màn Phân quyền) - app dùng để ẩn / hiện màn hình, nút bấm.
-     */
     public record UserResponse(Long id, String username, String fullName, String email, String phone,
                                String avatarUrl, Role role,
                                @Schema(example = "Thu ngân") String roleLabel,
@@ -36,14 +31,12 @@ public final class UserDtos {
         }
     }
 
-    /** PUT /api/users/me - tự sửa hồ sơ. */
     public record UpdateProfileRequest(
             @NotBlank(message = "không được để trống") @Size(max = 100) String fullName,
             @Email(message = "không đúng định dạng email") String email,
             @Size(max = 20) String phone) {
     }
 
-    /** POST /api/users - chủ quán / quản lý tạo tài khoản cho người trong quán. */
     public record CreateUserRequest(
             @Schema(example = "lan")
             @NotBlank(message = "không được để trống")
@@ -68,10 +61,6 @@ public final class UserDtos {
             @NotNull(message = "chọn vai trò") Role role) {
     }
 
-    /**
-     * PUT /api/users/{id} - đổi vai trò, khóa / mở khóa, sửa tên, cấp lại mật khẩu.
-     * newPassword để trống = giữ mật khẩu cũ.
-     */
     public record AdminUpdateRequest(
             @NotBlank(message = "không được để trống") @Size(max = 100) String fullName,
             @Size(max = 20) String phone,

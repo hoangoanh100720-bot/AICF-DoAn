@@ -1,4 +1,3 @@
-/** REPOSITORY KHỐI 7 - THÔNG BÁO, THÔNG TIN QUÁN (TV4). */
 import { PLATFORM } from '../../config.js';
 import { api } from '../api.js';
 
@@ -11,7 +10,6 @@ export const notificationRepo = {
   unregisterDevice: (token) => api.delete('/api/devices', { token }),
 };
 
-/** Máy chủ + thông tin quán (ghép vào settingsRepo ở repositories.js). */
 export const shopSettingsRepo = {
   health: () => api.get('/api/health'),
   shop: () => api.get('/api/shop'),

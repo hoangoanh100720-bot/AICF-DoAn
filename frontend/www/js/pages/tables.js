@@ -1,11 +1,3 @@
-/**
- * SƠ ĐỒ BÀN - màn chính của nhân viên bán hàng (giống màn "Chọn bàn" của app nhân viên AICF).
- * Ghép 2 API: GET /api/tables (bàn) + GET /api/orders/active (bill đang mở) -> biết bàn nào trống / có khách.
- * Bàn được nhóm theo khu vực; mỗi trạng thái bàn có màu ô + dòng chữ riêng (State):
- *   trống (xanh) · có khách (cam: tổng tiền, số món, ngồi bao lâu) · đồ đã xong chờ mang ra (đỏ).
- * Chạm vào bàn -> mở bill (pages/bill.js). Nút "Đơn mang về" mở bill không có bàn.
- * Tự làm mới mỗi 5 giây khi màn đang hiện.
- */
 import { BOARD_REFRESH_MS } from '../config.js';
 import { h, mount } from '../core/dom.js';
 import { duration, minutesSince, money } from '../core/format.js';
@@ -14,7 +6,6 @@ import { emptyState, errorState, poll, spinner, statusPill, toolbar } from '../u
 import { icon } from '../ui/icons.js';
 import { openBill } from './bill.js';
 
-/** Trạng thái của 1 bàn: kiểu ô (màu) + các dòng chữ trên ô. */
 const TABLE_STATES = {
   FREE: { kind: '', lines: () => [h('div', { class: 'st-table-free' }, 'Trống')] },
   BUSY: {

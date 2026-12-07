@@ -1,9 +1,3 @@
-/**
- * HỘP THƯ THÔNG BÁO (GET /api/notifications) - kiểu hộp thư của Trợ lý AICF: thẻ có viền màu bên trái,
- * thẻ chưa đọc nền sáng hơn. Thông báo của quán: đơn mới / gọi thêm (cho quầy pha chế), đồ đã xong (cho người
- * mở bill), đơn bị hủy (cho chủ quán / quản lý). Bấm 1 thông báo: đánh dấu đã đọc + mở bill liên quan.
- * Thông báo luôn được lưu ở máy chủ nên vẫn xem được dù chưa bật Firebase / đã tắt thông báo đẩy.
- */
 import { h, mount } from '../core/dom.js';
 import { dateTime } from '../core/format.js';
 import { navigate } from '../core/router.js';
@@ -11,7 +5,6 @@ import { appState } from '../core/store.js';
 import { notificationRepo } from '../data/repositories.js';
 import { emptyState, errorState, spinner, toastError, toolbar } from '../ui/components.js';
 
-/** Viền màu theo loại thông báo (đọc từ tiêu đề). */
 const sevOf = (n) => (/hủy/i.test(n.title) ? 'BAD' : /xong/i.test(n.title) ? 'GOOD' : /mới|thêm/i.test(n.title) ? 'WARN' : 'INFO');
 
 export function render() {

@@ -1,8 +1,3 @@
-/**
- * MỤC "THÊM / TÔI" (giống mục "Thêm" của app nhân viên AICF): thẻ người đang đăng nhập, các chức năng không nằm
- * trên thanh dưới (Trợ lý AI, Thực đơn & bàn, Nhân viên, Cài đặt... tùy vai trò), tài khoản (sửa hồ sơ,
- * đổi mật khẩu, bật thông báo đẩy, địa chỉ máy chủ), đăng xuất.
- */
 import { moreViews } from '../app.js';
 import { IS_NATIVE } from '../config.js';
 import { h } from '../core/dom.js';
@@ -36,7 +31,7 @@ export function render() {
     success: 'Đã lưu hồ sơ',
     onSubmit: async (data) => {
       await session.setUser(await userRepo.updateMe(data));
-      navigate('/more?' + Date.now()); // vẽ lại màn hình
+      navigate('/more?' + Date.now());
     },
   });
 

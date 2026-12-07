@@ -9,7 +9,6 @@ import vn.aicf.mobile.repository.DiningTableRepository;
 import vn.aicf.mobile.web.dto.CatalogDtos.TableRequest;
 import vn.aicf.mobile.web.dto.CatalogDtos.TableResponse;
 
-/** CRUD bàn - thêm một ví dụ tái sử dụng {@link CrudService} (toàn bộ class chỉ ~50 dòng). */
 @Service
 public class TableService extends CrudService<DiningTable, TableRequest, TableResponse> {
 

@@ -1,13 +1,3 @@
-/**
- * KHO TRẠNG THÁI nhỏ theo mẫu Observer (publish / subscribe).
- * Nơi nào cần biết dữ liệu đổi (số món trong giỏ, số thông báo chưa đọc, người đang đăng nhập)
- * thì subscribe; nơi thay đổi gọi set() -> mọi nơi đăng ký đều được báo, giao diện tự cập nhật.
- *
- *   const s = createStore({ count: 0 });
- *   const off = s.subscribe(state => console.log(state.count));
- *   s.set({ count: 1 });   // in ra 1
- *   off();                 // hủy đăng ký
- */
 export function createStore(initial) {
   let state = { ...initial };
   const listeners = new Set();
@@ -24,12 +14,11 @@ export function createStore(initial) {
   };
 }
 
-/** Trạng thái chung của toàn app. */
 export const appState = createStore({
-  user: null,        // người đang đăng nhập (UserResponse từ backend) hoặc null
-  cartCount: 0,      // tổng số ly trong giỏ
-  unread: 0,         // số thông báo chưa đọc
-  shop: null,        // thông tin quán từ GET /api/shop
+  user: null,
+  cartCount: 0,
+  unread: 0,
+  shop: null,
   online: navigator.onLine,
 });
 

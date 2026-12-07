@@ -14,7 +14,6 @@ import vn.aicf.mobile.common.BaseEntity;
 
 import java.time.LocalDateTime;
 
-/** Bảng SHIFTS - 1 ca làm gắn với két tiền mặt (mở ca -> bán -> đóng ca đếm tiền).        [Khối 9 - TV2] */
 @Getter
 @Setter
 @Entity
@@ -44,7 +43,6 @@ public class Shift extends BaseEntity {
     @Column(name = "closed_at")
     private LocalDateTime closedAt;
 
-    // ----- Số liệu chụp lại lúc đóng ca (ca đang mở thì null, ShiftService tính "sống") -----
     @Column(name = "cash_sales")
     private Long cashSales;
 

@@ -18,16 +18,6 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.Map;
 
-/**
- * API HỆ THỐNG & THÔNG TIN QUÁN.                                                         [Khối 7 - TV4]
- * <pre>
- *   GET /api/health          kiểm tra máy chủ còn sống (app dùng khi nhập địa chỉ máy chủ)   công khai
- *   GET /api/shop            thông tin quán + tính năng đang bật                               công khai
- *   PUT /api/settings/shop   sửa tên / địa chỉ / giờ mở cửa                                     SETTINGS
- * </pre>
- * Các cài đặt khác nằm ở khối của người làm tính năng đó (mỗi khối 1 file, ghép như Lego):
- * tài khoản ngân hàng -> BankSettingsController (khối Thanh toán), cấu hình AI -> AiSettingsController (khối AI).
- */
 @Tag(name = "10. Hệ thống & cài đặt", description = "Kiểm tra máy chủ, thông tin quán; chủ quán sửa thông tin quán")
 @RestController
 public class SettingsController {

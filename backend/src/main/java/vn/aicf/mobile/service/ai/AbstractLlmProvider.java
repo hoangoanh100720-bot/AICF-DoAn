@@ -9,20 +9,11 @@ import vn.aicf.mobile.config.AuthUser;
 import java.io.IOException;
 import java.util.List;
 
-/**
- * PHẦN DÙNG CHUNG của mọi nhà cung cấp AI (mẫu <b>Template Method</b>, lấy lại từ dự án AICF):
- * chạy công cụ và đóng gói kết quả / lỗi, đọc JSON Schema của công cụ, cắt lịch sử chat.
- * Lớp con ({@link GeminiProvider}, {@link ClaudeProvider}) chỉ viết phần khác nhau: định dạng yêu cầu / phản hồi
- * và vòng lặp "AI gọi công cụ -> gửi kết quả -> AI trả lời".
- */
 @Slf4j
 public abstract class AbstractLlmProvider implements LlmProvider {
 
-    /** AI được gọi công cụ tối đa bấy nhiêu vòng cho 1 câu hỏi (chống lặp vô hạn, tốn tiền). */
     protected static final int MAX_ROUNDS = 6;
-    /** Kết quả công cụ dài quá thì cắt bớt. */
     protected static final int MAX_TOOL_CHARS = 12_000;
-    /** Số lượt nói gần nhất gửi kèm làm ngữ cảnh. */
     protected static final int HISTORY_TURNS = 10;
     protected static final String TOO_MANY_ROUNDS = "AI hỏi dữ liệu quá nhiều lần mà chưa trả lời được, hãy hỏi cụ thể hơn";
 
@@ -36,17 +27,12 @@ public abstract class AbstractLlmProvider implements LlmProvider {
         this.json = json;
     }
 
-    /** Kết quả chạy 1 công cụ: result != null khi thành công, ngược lại error là lý do (gửi lại cho AI). */
     protected record ToolOutcome(String result, String error) {
         boolean failed() {
             return result == null;
         }
     }
 
-    /**
-     * Chạy công cụ AI yêu cầu. Lỗi (sai tham số, không đủ quyền) KHÔNG làm hỏng cả câu trả lời:
-     * lỗi được gửi lại cho AI để AI tự giải thích với người dùng.
-     */
     protected ToolOutcome runTool(String name, JsonNode input, AuthUser user) {
         try {
             String out = json.writeValueAsString(tools.call(name, input, user));
@@ -67,7 +53,6 @@ public abstract class AbstractLlmProvider implements LlmProvider {
         return json.readTree(t.schema().equals("{}") ? "{\"type\":\"object\",\"properties\":{}}" : t.schema());
     }
 
-    /** Chỉ giữ {@link #HISTORY_TURNS} lượt cuối, và bỏ các lượt đầu nếu không bắt đầu bằng người dùng. */
     protected static List<ChatTurn> recent(List<ChatTurn> history) {
         List<ChatTurn> tail = history.subList(Math.max(0, history.size() - HISTORY_TURNS), history.size());
         int start = 0;

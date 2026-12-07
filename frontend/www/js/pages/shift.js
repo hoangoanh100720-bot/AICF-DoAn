@@ -1,18 +1,3 @@
-/**
- * CA LÀM & KÉT - KHỐI 9, TV2. Cả quán có tối đa 1 ca đang mở (giống quầy thu ngân có 1 két tiền).
- *
- *   Chưa mở ca : thu ngân đếm tiền lẻ trong két -> "Mở ca"             POST /api/shifts/open
- *                (chưa mở ca thì màn Thu tiền KHÔNG thu được tiền mặt - máy chủ trả 409 "Chưa mở ca")
- *   Đang mở ca : xem két phải có bao nhiêu (tự cộng bill tiền mặt)      GET  /api/shifts/current (204 = chưa mở ca)
- *                ghi "Thu thêm" / "Chi ra" ngoài bán hàng, bắt buộc lý do POST /api/shifts/current/entries
- *                "Đóng ca": nhập số tiền đếm được -> máy chủ chốt chênh lệch, lệch thì báo quản lý
- *                                                                    POST /api/shifts/current/close
- *   Lịch sử ca (quyền SHIFT_MANAGE): danh sách ca + chi tiết từng ca  GET  /api/shifts · GET /api/shifts/{id}
- *
- * Công thức (máy chủ tính, app chỉ hiện): két phải có = đầu ca + bán tiền mặt + thu thêm - chi ra;
- *                                          chênh lệch = tiền đếm được - két phải có (âm = thiếu).
- * Quyền: SHIFT_OPEN = mở / đóng ca, ghi thu chi; SHIFT_MANAGE = xem lịch sử mọi ca. Tự làm mới mỗi 30 giây.
- */
 import { h, mount } from '../core/dom.js';
 import { can, dateTime, money } from '../core/format.js';
 import { appState } from '../core/store.js';
@@ -20,21 +5,18 @@ import { shiftRepo } from '../data/repositories.js';
 import { emptyState, errorState, formSheet, pill, poll, sheet, spinner, toast, toolbar } from '../ui/components.js';
 import { icon } from '../ui/icons.js';
 
-/** Tem chênh lệch két: 0 = Khớp, âm = Thiếu, dương = Thừa. */
 function diffPill(diff) {
   if (diff === null || diff === undefined) return pill('Đang mở', 'info');
   if (diff === 0) return pill('Khớp', 'ok');
   return diff < 0 ? pill('Thiếu ' + money(-diff), 'bad') : pill('Thừa ' + money(diff), 'warn');
 }
 
-/** 1 dòng thu / chi trong ca. */
 const entryRow = (e) => h('div', { class: 'st-stock-row' },
   h('div', null,
     h('strong', null, (e.type === 'IN' ? '+' : '−') + money(e.amount) + ' · ' + e.reason),
     h('p', { class: 'note' }, e.createdByName + ' · ' + dateTime(e.createdAt))),
   pill(e.typeLabel, e.type === 'IN' ? 'ok' : 'warn'));
 
-/** Ô số tiền: thẻ KPI nhỏ. */
 const kpi = (label, value, note, hero = false) => h('div', { class: 'st-kpi' + (hero ? ' hero' : '') },
   h('span', null, label), h('strong', null, value), note ? h('small', null, note) : null);
 
@@ -47,15 +29,13 @@ export function render(ctx) {
 
   async function load() {
     try {
-      const cur = await shiftRepo.current();   // null = chưa mở ca
+      const cur = await shiftRepo.current();
       mount(box, cur ? openView(cur) : closedView());
     } catch (err) {
       mount(box, errorState(err, load));
     }
     if (canManage) loadHistory();
   }
-
-  /* ------------------------------ Chưa mở ca ------------------------------ */
 
   function closedView() {
     return emptyState('dollar', 'Chưa mở ca',
@@ -76,8 +56,6 @@ export function render(ctx) {
     success: 'Đã mở ca. Bắt đầu thu tiền mặt được rồi.',
     onSubmit: async (d) => { await shiftRepo.open(d.openingCash, d.note); load(); },
   });
-
-  /* ------------------------------ Đang mở ca ------------------------------ */
 
   function openView(s) {
     const actions = canOpen ? h('div', { class: 'st-actions wrap' },
@@ -100,7 +78,6 @@ export function render(ctx) {
         s.entries.length ? s.entries.map(entryRow) : h('p', { class: 'note' }, 'Chưa có khoản thu / chi nào ngoài bán hàng.')));
   }
 
-  /** Thu thêm (IN) / Chi ra (OUT) ngoài bán hàng: số tiền > 0 và bắt buộc lý do. */
   const entrySheet = (type) => formSheet({
     title: type === 'IN' ? 'Thu thêm vào két' : 'Chi tiền từ két',
     fields: [
@@ -112,7 +89,6 @@ export function render(ctx) {
     onSubmit: async (d) => { await shiftRepo.addEntry(type, d.amount, d.reason); load(); },
   });
 
-  /** Đóng ca: nhập tiền đếm được; hiện ngay chênh lệch tạm tính để thu ngân đếm lại nếu lệch. */
   function closeSheet(s) {
     const preview = h('p', { class: 'st-change' });
     const sh = formSheet({
@@ -142,8 +118,6 @@ export function render(ctx) {
     });
   }
 
-  /* ------------------------------ Lịch sử ca (SHIFT_MANAGE) ------------------------------ */
-
   async function loadHistory() {
     let list;
     try {
@@ -162,7 +136,6 @@ export function render(ctx) {
           + (s.countedCash !== null ? ' · Đếm được ' + money(s.countedCash) : ''))))) : emptyState('dollar', 'Chưa có ca nào'));
   }
 
-  /** Chi tiết 1 ca: các con số đã chốt + mọi khoản thu / chi. */
   async function detail(id) {
     const sh = sheet({ title: 'Ca #' + id, body: spinner() });
     try {

@@ -10,7 +10,6 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import vn.aicf.mobile.common.BaseEntity;
 
-/** Bảng ROLE_PERMISSIONS - 1 dòng = vai trò {@link #role} được quyền {@link #perm} (1 ô tick). */
 @Getter
 @Setter
 @NoArgsConstructor

@@ -9,23 +9,14 @@ import java.time.LocalTime;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Đọc / ghi cấu hình trong bảng APP_SETTINGS.
- * Quy tắc ưu tiên: giá trị trong CSDL (Admin sửa trên app) > giá trị mặc định truyền vào (từ application.yml).
- */
 @Service
 public class SettingsService {
 
-    // Tên các khóa cấu hình dùng trong hệ thống (gom một chỗ, tránh gõ sai chuỗi)
     public static final String SHOP_NAME = "shop.name";
     public static final String SHOP_ADDRESS = "shop.address";
     public static final String SHOP_HOURS = "shop.hours";
-    public static final String AI_PROVIDER = "ai.provider";
     public static final String AI_GEMINI_KEY = "ai.gemini_api_key";
     public static final String AI_GEMINI_MODEL = "ai.gemini_model";
-    public static final String AI_CLAUDE_KEY = "ai.claude_api_key";
-    public static final String AI_CLAUDE_MODEL = "ai.claude_model";
-    // Tài khoản nhận tiền chuyển khoản (mã VietQR in trên màn Thanh toán)
     public static final String BANK_BIN = "bank.bin";
     public static final String BANK_NAME = "bank.name";
     public static final String BANK_ACCOUNT = "bank.account";
@@ -39,7 +30,6 @@ public class SettingsService {
         this.repository = repository;
     }
 
-    /** Lấy giá trị; chưa có hoặc rỗng thì trả {@code defaultValue}. */
     @Transactional(readOnly = true)
     public String get(String key, String defaultValue) {
         return repository.findById(key)
@@ -48,7 +38,6 @@ public class SettingsService {
                 .orElse(defaultValue == null ? "" : defaultValue);
     }
 
-    /** Ghi (thêm mới hoặc cập nhật) 1 cấu hình. Giá trị null được lưu thành chuỗi rỗng. */
     @Transactional
     public void set(String key, String value) {
         AppSetting s = repository.findById(key).orElseGet(() -> new AppSetting(key, null));
@@ -56,13 +45,8 @@ public class SettingsService {
         repository.save(s);
     }
 
-    /** Giờ mở cửa dạng "7:00 - 22:00" (lấy cặp giờ đầu tiên trong chuỗi). */
     private static final Pattern HOURS = Pattern.compile("(\\d{1,2})[:hH](\\d{2})?\\s*[-–]\\s*(\\d{1,2})[:hH](\\d{2})?");
 
-    /**
-     * Quán có đang trong giờ mở cửa không, đọc từ chuỗi giờ mở cửa ("7:00 - 22:00 hằng ngày", "6h - 23h30").
-     * Mở qua đêm ("18:00 - 2:00") cũng đúng. Không đọc được giờ thì trả null (app không hiện nhãn).
-     */
     public static Boolean openNow(String hours, LocalTime now) {
         if (hours == null) {
             return null;

@@ -1,11 +1,3 @@
-/**
- * KHO NGUYÊN LIỆU (chủ quán / quản lý) - 3 thẻ:
- *  - Tồn kho: thẻ "AI gợi ý nhập hàng" (GET /api/ingredients/forecast: lượng dùng 7 ngày -> còn đủ mấy ngày,
- *    nên nhập bao nhiêu) + danh sách nguyên liệu; chạm 1 nguyên liệu để Nhập hàng / Kiểm kho / Sửa / Xóa / Xem lịch sử.
- *  - Công thức: chọn món -> sửa 1 phần dùng bao nhiêu nguyên liệu (PUT /api/products/{id}/recipe).
- *    Quầy pha chế bấm "Xong" là kho tự trừ theo công thức này.
- *  - Lịch sử: mọi lần xuất (pha món) / nhập hàng / kiểm kho.
- */
 import { h, mount } from '../core/dom.js';
 import { dateTime } from '../core/format.js';
 import { ingredientRepo, productRepo, recipeRepo } from '../data/repositories.js';
@@ -14,7 +6,6 @@ import {
 } from '../ui/components.js';
 import { icon } from '../ui/icons.js';
 
-/** 1500 -> "1.500", 0.5 -> "0,5" */
 const qty = (v) => new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(v);
 const STATUS = { OUT: ['Hết', 'bad'], LOW: ['Sắp hết', 'warn'] };
 
@@ -42,8 +33,6 @@ export function render(ctx) {
   return h('section', { 'aria-label': 'Kho nguyên liệu' }, toolbar('Kho nguyên liệu'), seg, box);
 }
 
-/* ================================ Tồn kho ================================ */
-
 function stockTab() {
   const box = h('div', null, spinner());
   async function load() {
@@ -70,7 +59,6 @@ function stockTab() {
   return box;
 }
 
-/** Thẻ "AI gợi ý nhập hàng": những nguyên liệu hết / sắp hết / nên nhập thêm. */
 function forecastCard(fc) {
   const need = fc.items.filter((f) => f.status !== 'OK' || f.suggestImport > 0);
   return h('div', { class: 'card st-forecast', 'data-forecast': need.length },
@@ -102,7 +90,6 @@ function ingredientCard(i, f, reload) {
       icon('chevron', 18)));
 }
 
-/** Chạm 1 nguyên liệu: chọn việc cần làm. */
 function actionSheet(i, reload) {
   const sh = sheet({ title: i.name });
   const item = (ic, label, act, fn) => h('button', { class: 'st-menu-item', type: 'button', 'data-act': act, onclick: () => { sh.close(); fn(); } },
@@ -122,7 +109,7 @@ function actionSheet(i, reload) {
           toast('Đã xóa ' + i.name, 'ok');
           reload();
         } catch (err) {
-          toastError(err);   // 409: còn trong công thức món
+          toastError(err);
         }
       } }, icon('trash', 20), h('span', null, 'Xóa nguyên liệu'))));
 }
@@ -176,8 +163,6 @@ function editSheet(i, reload) {
   });
 }
 
-/* ================================ Lịch sử ================================ */
-
 function movementRow(m) {
   const plus = m.change > 0;
   return h('div', { class: 'st-move' },
@@ -206,8 +191,6 @@ function historySheet(i) {
     .catch((err) => mount(sh.body, errorState(err)));
 }
 
-/* ================================ Công thức ================================ */
-
 function recipesTab() {
   const box = h('div', null, spinner());
   async function load() {
@@ -227,7 +210,6 @@ function recipesTab() {
   return box;
 }
 
-/** Sửa công thức 1 món: mỗi dòng = chọn nguyên liệu + lượng dùng cho 1 phần. */
 async function recipeSheet(p) {
   let recipe;
   let all;

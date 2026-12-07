@@ -1,14 +1,5 @@
-/* =============================================================================
-   SERVICE WORKER - thành phần giúp web trở thành PWA:
-     1. Cache "vỏ app" (HTML/CSS/JS/ảnh) -> mở app được cả khi mất mạng.
-     2. Nhận thông báo đẩy (Web Push từ Firebase Cloud Messaging) khi app đang đóng.
-   Chạy ở luồng riêng của trình duyệt, không truy cập được DOM.
-   Đổi nội dung file trong danh sách cache -> tăng CACHE_VERSION để người dùng nhận bản mới.
-   ============================================================================= */
+const CACHE_VERSION = 'aicf-ban-hang-v11';
 
-const CACHE_VERSION = 'aicf-ban-hang-v11';   // v11: thanh toán còn Tiền mặt / Chuyển khoản, SePay chỉ dùng API Token; v10: lấy tài khoản nhận tiền từ SePay; v9: phân quyền 6 vai trò, ca & két, chấm công, lịch ca & đơn, repository tách theo khối; v8: nhắc nối SePay dưới mã QR; v7: SePay tự xác nhận chuyển khoản; v6: size / topping; v5: trạng thái từng món, chống gửi trùng, hủy đơn có lý do
-
-/** Các file "vỏ app" tải sẵn ngay khi cài service worker. */
 const APP_SHELL = [
   './',
   './index.html',
@@ -70,12 +61,10 @@ const APP_SHELL = [
   './js/ui/icons.js',
 ];
 
-// Cài đặt: tải và lưu vỏ app vào cache
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE_VERSION).then((c) => c.addAll(APP_SHELL)).then(() => self.skipWaiting()));
 });
 
-// Kích hoạt: xóa cache của phiên bản cũ
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
@@ -84,11 +73,6 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-/**
- * Chiến lược tải:
- *  - /api/...: luôn đi mạng (dữ liệu phải mới; mất mạng thì app tự dùng dữ liệu đã lưu trong SQLite/LocalDb)
- *  - file tĩnh: "network first" -> có mạng lấy bản mới và cập nhật cache, mất mạng dùng bản trong cache
- */
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   const url = new URL(req.url);
@@ -108,10 +92,6 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
-/**
- * Nhận Web Push từ Firebase Cloud Messaging. Dữ liệu FCM gửi tới có dạng:
- *   { "notification": { "title": "...", "body": "..." }, "data": { "orderId": "12" }, ... }
- */
 self.addEventListener('push', (event) => {
   let payload = {};
   try {
@@ -132,7 +112,6 @@ self.addEventListener('push', (event) => {
   );
 });
 
-// Bấm vào thông báo: mở app (hoặc chuyển tới tab đang mở) và mở bill liên quan
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const orderId = event.notification.data && event.notification.data.orderId;

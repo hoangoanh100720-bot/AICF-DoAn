@@ -7,13 +7,11 @@ import vn.aicf.mobile.domain.Notification;
 
 import java.time.LocalDateTime;
 
-/** DTO cho thông báo (/api/notifications) và đăng ký thiết bị nhận FCM (/api/devices). */
 public final class NotificationDtos {
 
     private NotificationDtos() {
     }
 
-    /** POST /api/devices - app gửi mã FCM của thiết bị sau khi người dùng cho phép nhận thông báo. */
     public record DeviceTokenRequest(
             @NotBlank(message = "thiếu mã thiết bị") @Size(max = 4096) String token,
             @Pattern(regexp = "WEB|ANDROID|IOS", message = "chỉ nhận WEB, ANDROID hoặc IOS") String platform) {
@@ -27,7 +25,6 @@ public final class NotificationDtos {
         }
     }
 
-    /** Số thông báo chưa đọc (hiện chấm đỏ trên app). */
     public record UnreadCount(long unread) {
     }
 }

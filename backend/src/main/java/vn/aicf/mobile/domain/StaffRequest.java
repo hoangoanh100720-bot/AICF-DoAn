@@ -15,7 +15,6 @@ import vn.aicf.mobile.common.BaseEntity;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
-/** Bảng STAFF_REQUESTS - đơn xin nghỉ / tạm ứng lương của nhân viên.                      [Khối 10 - TV4] */
 @Getter
 @Setter
 @Entity

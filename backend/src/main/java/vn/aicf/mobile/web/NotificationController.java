@@ -21,17 +21,6 @@ import vn.aicf.mobile.web.dto.NotificationDtos.UnreadCount;
 import java.util.List;
 import java.util.Map;
 
-/**
- * API THÔNG BÁO + ĐĂNG KÝ THIẾT BỊ NHẬN FCM (đều cần đăng nhập).
- * <pre>
- *   GET    /api/notifications                 hộp thư của tôi
- *   GET    /api/notifications/unread-count    số chưa đọc (chấm đỏ)
- *   POST   /api/notifications/{id}/read       đánh dấu 1 thông báo đã đọc
- *   POST   /api/notifications/read-all        đánh dấu tất cả đã đọc
- *   POST   /api/devices                       lưu mã FCM của thiết bị
- *   DELETE /api/devices?token=...             xóa mã khi đăng xuất
- * </pre>
- */
 @Tag(name = "07. Thông báo & FCM", description = "Hộp thư trong app (đơn mới, đồ đã xong, đơn bị hủy) và đăng ký thiết bị nhận thông báo đẩy Firebase")
 @RestController
 public class NotificationController {

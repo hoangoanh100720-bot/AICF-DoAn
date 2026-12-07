@@ -1,11 +1,3 @@
-/**
- * MÀN HÌNH ĐĂNG KÝ TÀI KHOẢN - dùng GOOGLE FIREBASE AUTHENTICATION.
- *
- *   1. Kiểm tra dữ liệu ngay trên máy (họ tên, email, mật khẩu >= 6 ký tự, nhập lại khớp).
- *   2. Firebase createUserWithEmailAndPassword: Firebase lưu email + mật khẩu (mật khẩu KHÔNG gửi lên backend).
- *   3. Gửi ID token + họ tên lên POST /api/auth/register -> backend tạo tài khoản Nhân viên, trả JWT.
- *   4. Vào app luôn. Chủ quán / quản lý nhận thông báo "Tài khoản mới đăng ký" (khóa được ở mục Nhân viên).
- */
 import { h } from '../core/dom.js';
 import { navigate } from '../core/router.js';
 import { authRepo } from '../data/repositories.js';
@@ -16,7 +8,6 @@ import { finishSignIn } from './login.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** Kiểm tra form đăng ký, trả về câu báo lỗi đầu tiên (hoặc '' nếu hợp lệ). Tách riêng để dễ kiểm thử. */
 export function validateRegister({ fullName, email, password, confirm }) {
   if (!fullName.trim()) return 'Vui lòng nhập họ tên';
   if (!EMAIL_RE.test(email.trim())) return 'Email không hợp lệ';

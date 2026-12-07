@@ -1,23 +1,5 @@
-/**
- * CƠ SỞ DỮ LIỆU CỤC BỘ TRÊN THIẾT BỊ (offline storage).
- *
- * - App Android (Capacitor): dùng SQLITE thật qua plugin @capacitor-community/sqlite, file "aicf_localSQLite.db"
- *   trong bộ nhớ riêng của app.
- * - PWA trên trình duyệt: trình duyệt không có SQLite -> dùng localStorage với CÙNG giao diện hàm.
- *
- * Áp dụng mẫu <Adapter / Repository>: phần còn lại của app chỉ gọi các hàm của LocalDb
- * (kvGet, cartList, cacheProducts...) mà không cần biết bên dưới là SQLite hay localStorage.
- * Nếu SQLite lỗi (thiếu plugin...) app tự chuyển sang localStorage, không bị dừng.
- *
- * Dữ liệu lưu cục bộ:
- *   kv              : cặp khóa - giá trị (token đăng nhập, người dùng, địa chỉ máy chủ, bản sao size / topping...)
- *   cart_lines      : phiếu gọi món đang chọn dở (vẫn còn khi tắt app / mất mạng); mỗi dòng = 1 món + 1 bộ tùy chọn
- *   cached_products : bản sao thực đơn để vẫn chọn món được khi mạng chập chờn
- */
-
 const DB_NAME = 'aicf_local';
 
-/** LƯỢC ĐỒ SQLITE TRÊN THIẾT BỊ (tạo nếu chưa có). */
 const SCHEMA = `
   -- Khóa / giá trị dùng chung: 'session.token', 'session.user', 'server_url'...
   CREATE TABLE IF NOT EXISTS kv (
@@ -48,8 +30,6 @@ const SCHEMA = `
   );
 `;
 
-/* ============================== SQLite (app Android) ============================== */
-
 class SqliteLocalDb {
   constructor(plugin) {
     this.s = plugin;
@@ -66,12 +46,10 @@ class SqliteLocalDb {
     await this.s.execute({ database: DB_NAME, statements: SCHEMA, transaction: true, readonly: false });
   }
 
-  /** Câu lệnh thay đổi dữ liệu (INSERT/UPDATE/DELETE), dùng tham số ? để tránh SQL injection. */
   run(statement, values = []) {
     return this.s.run({ database: DB_NAME, statement, values, transaction: true, readonly: false });
   }
 
-  /** Câu lệnh SELECT, trả mảng dòng. */
   async query(statement, values = []) {
     const res = await this.s.query({ database: DB_NAME, statement, values, readonly: false });
     // iOS trả thêm 1 dòng đầu chứa tên cột (ios_columns) -> bỏ đi
@@ -97,10 +75,8 @@ class SqliteLocalDb {
       optionIds: r.option_ids ? JSON.parse(r.option_ids) : [], optionsText: r.options_text, optionsPrice: r.options_price || 0,
     }));
   }
-  /**
-   * Thêm dòng (chưa có) rồi cập nhật số lượng + ghi chú. Không dùng INSERT OR REPLACE vì REPLACE xóa dòng cũ rồi thêm lại
-   * -> dòng nhảy xuống cuối phiếu; không dùng "ON CONFLICT DO UPDATE" vì cần SQLite 3.24+ (Android 7 có bản cũ hơn).
-   */
+  // Không dùng INSERT OR REPLACE (xóa dòng cũ rồi thêm lại -> dòng nhảy xuống cuối phiếu),
+  // cũng không dùng ON CONFLICT DO UPDATE (cần SQLite 3.24+, Android 7 có bản cũ hơn).
   async cartPut(item) {
     await this.run(
       'INSERT OR IGNORE INTO cart_lines (line_key, product_id, name, price, image_url, quantity, note, option_ids, options_text, options_price)'
@@ -128,8 +104,6 @@ class SqliteLocalDb {
     return rows.map((r) => JSON.parse(r.json));
   }
 }
-
-/* ============================== localStorage (PWA trên trình duyệt) ============================== */
 
 class WebLocalDb {
   constructor() {
@@ -178,9 +152,6 @@ class WebLocalDb {
   async cachedProducts() { return this.read('cached_products', []); }
 }
 
-/* ============================== Chọn cách lưu ============================== */
-
-/** Đối tượng LocalDb dùng trong toàn app; gọi await initLocalDb() 1 lần lúc khởi động. */
 export let localDb = new WebLocalDb();
 
 export async function initLocalDb() {

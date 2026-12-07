@@ -7,19 +7,11 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
-/** DTO cho nhóm API tùy chọn món (size, topping) /api/product-options. */
 public final class OptionDtos {
 
     private OptionDtos() {
     }
 
-    /**
-     * Thêm / sửa 1 tùy chọn. Ví dụ JSON:
-     * <pre>
-     * { "groupName": "Topping", "name": "Trân châu đường đen", "price": 8000, "singleChoice": false,
-     *   "categoryId": 2, "ingredientId": 11, "ingredientQty": 30, "available": true, "sortOrder": 1 }
-     * </pre>
-     */
     public record OptionRequest(
             @Schema(example = "Topping") @NotBlank(message = "không được để trống") @Size(max = 40) String groupName,
             @Schema(example = "Trân châu đường đen") @NotBlank(message = "không được để trống") @Size(max = 60) String name,
@@ -33,9 +25,6 @@ public final class OptionDtos {
             @Schema(example = "1", description = "Thứ tự trong nhóm, số nhỏ trước") int sortOrder) {
     }
 
-    /**
-     * @param soldOut đang hết: ngừng bán, hoặc kho không đủ nguyên liệu cho 1 phần -> app hiện "Hết", không chọn được
-     */
     public record OptionResponse(Long id, String groupName, String name, long price, boolean singleChoice,
                                  Long categoryId, String categoryName,
                                  Long ingredientId, String ingredientName, String ingredientUnit, Double ingredientQty,

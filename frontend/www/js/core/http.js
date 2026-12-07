@@ -1,12 +1,3 @@
-/**
- * HTTP CLIENT dùng chung cho mọi lời gọi REST API.
- *
- * Gom 1 chỗ các việc lặp lại: ghép địa chỉ máy chủ, gắn header "Authorization: Bearer <JWT>",
- * đổi body sang JSON, đọc lỗi JSON của backend ({status, message, details}) thành ApiError,
- * và xử lý mất mạng / hết phiên đăng nhập. Các repository chỉ việc gọi api.get('/api/...').
- */
-
-/** Lỗi khi gọi API. status = 0 nghĩa là không kết nối được máy chủ. */
 export class ApiError extends Error {
   constructor(status, message, details = []) {
     super(message);
@@ -17,13 +8,6 @@ export class ApiError extends Error {
 }
 
 export class HttpClient {
-  /**
-   * @param {object} options
-   * @param {() => string} options.baseUrl         hàm trả địa chỉ máy chủ hiện tại ('' = cùng nguồn)
-   * @param {() => string|null} options.getToken   hàm trả JWT hiện tại
-   * @param {() => void} [options.onUnauthorized]  gọi khi máy chủ trả 401 (token hết hạn) để đăng xuất
-   * @param {number} [options.timeoutMs]           quá thời gian thì hủy request
-   */
   constructor({ baseUrl, getToken, onUnauthorized, timeoutMs = 30_000 }) {
     this.baseUrl = baseUrl;
     this.getToken = getToken;
@@ -31,14 +15,6 @@ export class HttpClient {
     this.timeoutMs = timeoutMs;
   }
 
-  /**
-   * Gửi 1 request.
-   * @param {'GET'|'POST'|'PUT'|'PATCH'|'DELETE'} method
-   * @param {string} path      vd '/api/products'
-   * @param {object} [body]    đối tượng sẽ đổi sang JSON
-   * @param {object} [query]   tham số trên URL, vd { categoryId: 1 }
-   * @returns {Promise<any>}   dữ liệu JSON, hoặc null nếu 204 No Content
-   */
   async request(method, path, body, query) {
     const url = new URL(this.baseUrl() + path, window.location.href);
     for (const [k, v] of Object.entries(query || {})) {

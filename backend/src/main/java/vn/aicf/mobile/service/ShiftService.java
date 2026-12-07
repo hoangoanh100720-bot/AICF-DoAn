@@ -26,22 +26,6 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * NGHIỆP VỤ CA LÀM & KÉT TIỀN.                                                             [Khối 9 - TV2]
- *
- * <pre>
- *   Mở ca      open()        đếm tiền lẻ để sẵn -> tiền đầu ca. Đang có ca mở -> 409 (quán 1 két, 1 ca).
- *   Trong ca   addEntry()    thu thêm / chi ra ngoài bán hàng, bắt buộc lý do.
- *              (bán tiền mặt không ghi ở đây: lấy từ bảng orders theo giờ thu tiền - xem {@link #numbers})
- *   Đóng ca    close()       nhập tiền đếm được -> chụp lại số liệu, tính chênh lệch, lệch thì báo quản lý.
- * </pre>
- * Nối với khối khác (Lego):
- * <ul>
- *   <li>Khối Thanh toán gọi {@link #requireOpenForCash()} trước khi ghi thu tiền mặt (OrderService.pay).</li>
- *   <li>Khối Thông báo: {@link NotificationService#notifyPerm} báo người có quyền SHIFT_MANAGE khi két lệch.</li>
- *   <li>Khối AI & báo cáo đọc {@link #currentShift()} và {@link #closedBetween} (chỉ đọc).</li>
- * </ul>
- */
 @Service
 public class ShiftService {
 
@@ -61,8 +45,6 @@ public class ShiftService {
         this.users = users;
         this.notifications = notifications;
     }
-
-    // ============================== Mở / thu chi / đóng ca ==============================
 
     @Transactional
     public ShiftResponse open(AuthUser me, OpenRequest r) {
@@ -98,10 +80,6 @@ public class ShiftService {
         return view(s);
     }
 
-    /**
-     * Đóng ca: chụp lại số liệu vào chính dòng ca (báo cáo ca không đổi dù sau này có ai sửa dữ liệu khác),
-     * tính chênh lệch. Lệch khác 0 -> báo người có quyền SHIFT_MANAGE (quản lý, chủ quán).
-     */
     @Transactional
     public ShiftResponse close(AuthUser me, CloseRequest r) {
         Shift s = requireOpen();
@@ -130,9 +108,6 @@ public class ShiftService {
         return view(s);
     }
 
-    // ============================== Xem ==============================
-
-    /** Ca đang mở (rỗng = chưa mở ca). */
     @Transactional(readOnly = true)
     public Optional<ShiftResponse> currentShift() {
         return shifts.findFirstByStatus(Shift.Status.OPEN).map(this::view);
@@ -148,17 +123,12 @@ public class ShiftService {
         return view(shifts.findById(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy ca #" + id)));
     }
 
-    /** Các ca đóng trong 1 ngày (báo cáo vận hành của khối AI & báo cáo). */
     @Transactional(readOnly = true)
     public List<ShiftResponse> closedBetween(LocalDate day) {
         return shifts.findByClosedAtGreaterThanEqualAndClosedAtLessThan(day.atStartOfDay(), day.plusDays(1).atStartOfDay())
                 .stream().map(this::view).toList();
     }
 
-    /**
-     * Khối Thanh toán gọi trước khi ghi THU TIỀN MẶT: chưa mở ca thì từ chối,
-     * vì tiền bỏ vào két mà không thuộc ca nào thì cuối ngày không đối chiếu được.
-     */
     @Transactional(readOnly = true)
     public void requireOpenForCash() {
         if (shifts.findFirstByStatus(Shift.Status.OPEN).isEmpty()) {
@@ -167,17 +137,11 @@ public class ShiftService {
         }
     }
 
-    // ============================== Hàm phụ ==============================
-
     private Shift requireOpen() {
         return shifts.findFirstByStatus(Shift.Status.OPEN)
                 .orElseThrow(() -> ApiException.conflict("Chưa có ca nào đang mở"));
     }
 
-    /**
-     * Tính số liệu của ca từ giờ mở ca tới {@code until}:
-     * bán tiền mặt = tổng bill thu bằng CASH có giờ thu tiền trong khoảng (dùng lại truy vấn thống kê của OrderRepository).
-     */
     private Numbers numbers(Shift s, LocalDateTime until) {
         long sales = orders.revenueByMethod(PaymentMethod.CASH, s.getOpenedAt(), until);
         long in = entries.sumEntries(s.getId(), ShiftCashEntry.Type.IN);
@@ -185,11 +149,9 @@ public class ShiftService {
         return new Numbers(sales, in, out, s.getOpeningCash() + sales + in - out);
     }
 
-    /** Số liệu tiền của 1 ca: bán tiền mặt, thu thêm, chi ra, két phải có. */
     private record Numbers(long cashSales, long cashIn, long cashOut, long expected) {
     }
 
-    /** Entity -> DTO. Ca đã đóng: dùng số đã chụp; ca đang mở: tính tới hiện tại. */
     private ShiftResponse view(Shift s) {
         Numbers n = s.getStatus() == Shift.Status.CLOSED
                 ? new Numbers(s.getCashSales(), s.getCashIn(), s.getCashOut(), s.getExpectedCash())

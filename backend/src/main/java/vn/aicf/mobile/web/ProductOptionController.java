@@ -18,17 +18,6 @@ import vn.aicf.mobile.web.dto.OptionDtos.OptionResponse;
 import java.util.List;
 import java.util.Map;
 
-/**
- * API TÙY CHỌN MÓN (size, topping) - 5 API CRUD có sẵn từ {@link CrudController}:
- * <pre>
- *   GET    /api/product-options[?categoryId=2]   danh sách (kèm soldOut: đang hết)     mọi người đã đăng nhập
- *   GET    /api/product-options/{id}
- *   POST   /api/product-options                  thêm                                   MENU_MANAGE
- *   PUT    /api/product-options/{id}             sửa                                    MENU_MANAGE
- *   DELETE /api/product-options/{id}             xóa (đã có trong đơn -> 409)           MENU_MANAGE
- * </pre>
- * Gọi món kèm tùy chọn: POST /api/orders với items[].optionIds.
- */
 @Tag(name = "12. Tùy chọn món", description = "Size, topping... có giá cộng thêm, áp cho 1 danh mục hoặc mọi món, có thể trừ kho "
         + "1 nguyên liệu. Xem: mọi người đã đăng nhập; thêm / sửa / xóa: MENU_MANAGE")
 @RestController
@@ -46,7 +35,7 @@ public class ProductOptionController extends CrudController<OptionRequest, Optio
         return service;
     }
 
-    /** Ghi đè CHỈ để Swagger hiện tham số lọc categoryId (xử lý giữ nguyên như lớp cha). */
+    // Ghi đè chỉ để Swagger hiện tham số lọc categoryId; xử lý vẫn là của lớp cha.
     @Override
     @GetMapping
     @Operation(summary = "Lấy danh sách", description = "Xếp theo nhóm rồi thứ tự trong nhóm. soldOut = true: ngừng bán hoặc kho "

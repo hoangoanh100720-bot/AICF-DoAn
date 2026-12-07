@@ -13,13 +13,6 @@ import vn.aicf.mobile.web.dto.StatsDtos.Operations;
 
 import java.time.LocalDate;
 
-/**
- * API THỐNG KÊ (quyền STATS_VIEW, chặn ở SecurityConfig theo đường dẫn /api/stats/**).
- * <pre>
- *   GET /api/stats/dashboard?date=YYYY-MM-DD   doanh thu, số đơn, món bán chạy, 7 ngày (mặc định hôm nay)
- *   GET /api/stats/operations                  vận hành hôm nay: ca & két, chấm công, đơn chờ duyệt   [Khối 8 - TV5]
- * </pre>
- */
 @Tag(name = "09. Thống kê", description = "Tổng quan doanh thu cho chủ quán / quản lý")
 @RestController
 @RequestMapping("/api/stats")

@@ -1,33 +1,22 @@
-/* =====================================================================
-   PHAN RIENG CUA DO AN (bo sung cho style.css + staff.css lay tu AICF, dung chung bang mau / phong / nut).
-   Chi gom nhung cho app nay khac app nhan vien AICF: nut dieu huong la lien ket <a>, nhan "Ban chay" tren the mon,
-   dong cua trang quan ly, khung Tro ly AI toan trang, man dang nhap co tai khoan mau.
-   ===================================================================== */
-
-/* Thanh tren / thanh duoi dung the <a> (doi man bang dia chi #/...) */
 a.st-nav-btn, a.st-avatar, a.st-bell { text-decoration: none; }
 a.st-nav-btn { color: var(--muted); }
 a.st-nav-btn.active { color: var(--brand); }
 a.st-avatar { color: #fff; }
 .st-header .st-bell { margin-left: 2px; }
 
-/* Nut trong thanh tieu de man hinh khong gian rong ca hang */
 .st-toolbar .st-actions { flex: none; }
 .st-toolbar .st-actions > .btn { flex: none; }
 .st-select[type="date"] { min-height: 40px; }
 
-/* The bam duoc la <button>: chu can trai, the bi khoa thi khong mo */
 button.st-card { width: 100%; font: inherit; }
 button.st-card[disabled] { cursor: default; opacity: 1; }
 .st-card .st-link { padding: 0; text-align: left; }
 
-/* Nhan "Ban chay" goc anh mon (giong tem nghieng tren the mon cua AICF) */
 .st-hot {
   position: absolute; left: 6px; top: 6px; padding: 1px 8px; border-radius: 999px; rotate: -4deg;
   background: #ffc23d; color: #3b2219; font-size: .72rem; font-weight: 800; box-shadow: 0 4px 10px rgba(59, 34, 25, .2);
 }
 
-/* Dong trong trang quan ly (mon / danh muc / ban / nhan vien) */
 .crud-row { display: flex; align-items: center; gap: 12px; }
 .crud-row > .icon { color: var(--muted); flex: none; }
 .crud-thumb { width: 56px; height: 56px; flex: none; border-radius: 12px; overflow: hidden; }
@@ -36,10 +25,8 @@ button.st-card[disabled] { cursor: default; opacity: 1; }
 .crud-pills { display: grid; gap: 4px; justify-items: end; }
 .crud-item .note { margin: 2px 0 0; }
 
-/* Dang nhap: "hoac" + o mat khau co nut con mat */
 .st-or { display: flex; align-items: center; gap: 10px; margin: 12px 0; color: var(--muted); font-size: .88rem; }
 .st-or::before, .st-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-/* Ô mật khẩu + nút con mắt hiện / ẩn (ui/components.js passwordBox) */
 .pw-box { position: relative; }
 .field .pw-box input { padding-right: 52px; }
 .pw-toggle { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 44px; height: 44px;
@@ -48,36 +35,28 @@ button.st-card[disabled] { cursor: default; opacity: 1; }
 .pw-toggle:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); }
 .st-login .card { padding: 18px; }
 
-/* Tro ly AI chiem het chieu cao vung noi dung: lich su cuon o giua, o nhap luon nam duoi */
 .as-page { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .as-page .as-chat { flex: 1; min-height: 0; grid-template-rows: 1fr auto auto auto; }
 .as-page .as-log { max-height: none; min-height: 0; }
 
-/* Man "Da thu tien" */
 .att-card > .icon { color: var(--ok); }
 
-/* O tim trong hop thoai: giu cho trong ben trai cho bieu tuong kinh lup (quy tac chung cua .st-sheet-body input ghi de) */
 .st-layer .st-sheet-body .search input[type="search"] { padding-left: 44px; border-radius: 999px; }
 
-/* Man dang nhap nam trong vung noi dung (khong co thanh tren / duoi): khong tao them thanh cuon */
 .st-main > .st-login { min-height: 100%; height: auto; overflow: visible; padding-top: 12px; }
 
-/* Tieu de man hinh co nut quay lai (man mo tu muc "Them" / chuong thong bao) */
 .st-title { display: flex; align-items: center; gap: 2px; min-width: 0; }
 .st-title h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-back { margin-left: -10px; flex: none; color: var(--brand); }
 
-/* Đăng nhập / đăng ký bằng Firebase */
 .st-forgot { justify-self: end; margin: -4px 0 0; padding: 2px 0; font-size: .9rem; }
 .st-register { text-align: center; margin: 14px 0 0; color: var(--muted); }
 .st-register .st-link { padding: 2px; }
 .form-error:empty { display: none; }
 
-/* VietQR trên màn Thanh toán */
 .st-qr-box { display: grid; justify-items: center; gap: 4px; text-align: center; }
 .st-qr { width: min(240px, 70vw); aspect-ratio: 1; background: #fff; border-radius: 14px; padding: 6px; border: 1px solid var(--line); }
 .st-qr-bank, .st-qr-info { margin: 4px 0 0; }
-/* Dòng trạng thái SePay dưới mã QR: "Đang chờ tiền về…" */
 .st-sepay { margin: 8px 0 0; text-align: center; font-weight: 600; font-size: .9rem; }
 .st-sepay:empty { display: none; }
 .st-sepay.wait { color: var(--muted, inherit); }
@@ -88,7 +67,6 @@ button.st-card[disabled] { cursor: default; opacity: 1; }
 @keyframes st-blink { 50% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { .st-sepay.wait::before { animation: none; } }
 
-/* Kho nguyên liệu */
 .st-forecast { display: grid; gap: 8px; border-left: 4px solid var(--brand); }
 .st-forecast-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); }
 .st-forecast-row .note { margin: 2px 0 0; }
@@ -111,7 +89,6 @@ button.st-card[disabled] { cursor: default; opacity: 1; }
 .st-forecast .st-card-row { flex-wrap: wrap; justify-content: flex-start; column-gap: 8px; }
 .st-forecast .st-card-row strong { display: inline-flex; align-items: center; gap: 6px; }
 
-/* Size / topping (tùy chọn món có giá) */
 .st-opts { color: var(--brand-strong); font-weight: 600; font-size: .88rem; margin: 2px 0 0; }
 .st-has-opts { padding: 0 4px; font-size: .75rem; color: var(--muted); }
 .st-opts-form { display: grid; gap: 14px; }

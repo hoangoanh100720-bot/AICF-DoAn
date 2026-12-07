@@ -1,15 +1,3 @@
-/**
- * PHÂN QUYỀN (chỉ chủ quán) - KHỐI 2, TV1. Bảng tick 14 quyền x 6 vai trò, giống màn Phân quyền của AICF.
- *
- *   1. GET  /api/permissions          -> { perms: [{code, group, label}], roles: [{role, label, editable, perms}] }
- *   2. Chọn 1 vai trò ở hàng nút trên cùng -> các ô tick chia nhóm "Bán hàng", "Ca & két", "Nhân sự", "Quản lý", "Trợ lý AI".
- *   3. Bấm Lưu: PUT /api/permissions/{role} { perms: [...] } ghi lại TOÀN BỘ quyền của vai trò đó.
- *      Có hiệu lực ngay ở request tiếp theo (JwtAuthFilter nạp quyền mới mỗi request, không cần đăng nhập lại);
- *      app của nhân viên đổi menu khi gọi lại /api/users/me (lúc quay lại app - app.js refreshMe).
- *   4. "Khôi phục mặc định": POST /api/permissions/reset.
- * Chủ quán (ADMIN) luôn có mọi quyền: hiện tick sẵn và khóa, không sửa được.
- * Tick dở mà chuyển vai trò khác thì vẫn giữ (dấu • trên nút vai trò = có thay đổi chưa lưu).
- */
 import { h, mount } from '../core/dom.js';
 import { permissionRepo } from '../data/repositories.js';
 import { confirmBox, errorState, pill, spinner, toast, toastError, toolbar } from '../ui/components.js';
@@ -17,9 +5,9 @@ import { icon } from '../ui/icons.js';
 
 export function render() {
   const host = h('div', { class: 'st-perms' }, spinner());
-  let matrix = null;          // dữ liệu máy chủ trả (bản ĐÃ LƯU)
-  let current = 'MANAGER';    // vai trò đang xem
-  const drafts = new Map();   // vai trò -> Set quyền đang tick (bản NHÁP, chưa lưu)
+  let matrix = null;
+  let current = 'MANAGER';
+  const drafts = new Map();
 
   const roleOf = (role) => matrix.roles.find((r) => r.role === role);
   const savedSet = (role) => new Set(roleOf(role).perms);
@@ -27,7 +15,6 @@ export function render() {
     if (!drafts.has(role)) drafts.set(role, savedSet(role));
     return drafts.get(role);
   };
-  /** Bản nháp khác bản đã lưu không (để bật nút Lưu và hiện dấu •). */
   const isDirty = (role) => {
     if (!drafts.has(role)) return false;
     const a = drafts.get(role);
@@ -45,7 +32,6 @@ export function render() {
     }
   }
 
-  /** Gom quyền theo nhóm, giữ đúng thứ tự máy chủ trả. */
   function groups() {
     const out = [];
     for (const p of matrix.perms) {
@@ -59,7 +45,7 @@ export function render() {
   function draw() {
     const info = roleOf(current);
     const draft = draftOf(current);
-    const locked = !info.editable;   // ADMIN
+    const locked = !info.editable;
 
     const chips = h('div', { class: 'st-roles', role: 'tablist', 'aria-label': 'Vai trò' }, matrix.roles.map((r) =>
       h('button', {
@@ -102,7 +88,6 @@ export function render() {
       locked ? null : h('div', { class: 'st-actions' }, undoBtn, saveBtn));
   }
 
-  /** Lưu quyền của vai trò đang xem; máy chủ trả lại bản đã lưu -> thay vào matrix. */
   async function save(btn) {
     btn.disabled = true;
     try {

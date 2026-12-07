@@ -18,18 +18,6 @@ import vn.aicf.mobile.web.dto.UserDtos.UserResponse;
 import java.util.List;
 import java.util.Locale;
 
-/**
- * Hồ sơ cá nhân (mọi người dùng) và quản lý tài khoản của quán.
- *
- * <p>Luật phân quyền quản lý tài khoản (ai vào được API do quyền USER_MANAGE quyết định, xem SecurityConfig):
- * <ul>
- *   <li>Chủ quán (ADMIN): tạo / sửa / khóa mọi tài khoản, gán mọi vai trò.</li>
- *   <li>Người khác có quyền USER_MANAGE (mặc định quản lý): chỉ tạo / sửa / khóa tài khoản NHÂN VIÊN
- *       (thu ngân, pha chế, phục vụ, giao hàng) - không tự "phong" ai lên quản lý / chủ quán.</li>
- *   <li>Không ai tự hạ quyền hoặc tự khóa chính mình (tránh quán mất người quản trị).</li>
- * </ul>
- * Mật khẩu băm BCrypt; với 1 kết nối SQLite, băm ngay trong giao dịch chỉ khi tạo / đổi (thao tác hiếm).
- */
 @Service
 public class UserService {
 
@@ -43,7 +31,6 @@ public class UserService {
         this.permissions = permissions;
     }
 
-    /** Đổi Entity sang DTO, kèm danh sách quyền theo vai trò. */
     private UserResponse view(User u) {
         return UserResponse.of(u, permissions.of(u.getRole()));
     }
@@ -66,7 +53,6 @@ public class UserService {
         return view(u);   // trong giao dịch: JPA tự UPDATE khi kết thúc (dirty checking), không cần save()
     }
 
-    /** Đổi mật khẩu. Tài khoản Google chưa có mật khẩu thì được đặt mật khẩu mới không cần mật khẩu cũ. */
     @Transactional
     public void changePassword(AuthUser me, ChangePasswordRequest r) {
         User u = get(me.id());
@@ -77,9 +63,6 @@ public class UserService {
         u.setPasswordHash(encoder.encode(r.newPassword()));
     }
 
-    // ---------------- Chủ quán / quản lý ----------------
-
-    /** Danh sách tài khoản: chủ quán trước, rồi quản lý, thu ngân, pha chế... (thứ tự khai báo trong enum Role). */
     @Transactional(readOnly = true)
     public List<UserResponse> list() {
         return users.findAll(Sort.by("username")).stream()
@@ -115,8 +98,8 @@ public class UserService {
             throw ApiException.badRequest("Không thể tự đổi vai trò hoặc tự khóa tài khoản của chính mình");
         }
         if (!u.getId().equals(me.id())) {
-            requireCanAssign(me, u.getRole());   // được đụng vào tài khoản này không
-            requireCanAssign(me, r.role());      // được gán vai trò mới không
+            requireCanAssign(me, u.getRole());
+            requireCanAssign(me, r.role());
         }
         u.setFullName(r.fullName().trim());
         u.setPhone(AuthService.blankToNull(r.phone()));
@@ -131,18 +114,13 @@ public class UserService {
         return view(u);
     }
 
-    /** Quản lý chỉ làm việc với tài khoản nhân viên (Role.isStaff); chủ quán thì không giới hạn. */
     private static void requireCanAssign(AuthUser me, Role role) {
         if (!me.isAdmin() && !role.isStaff()) {
             throw ApiException.forbidden("Chỉ chủ quán được quản lý tài khoản " + role.label().toLowerCase(Locale.ROOT));
         }
     }
 
-    /**
-     * Email lưu CHỮ THƯỜNG: đăng nhập / đăng ký Firebase tìm tài khoản theo email chữ thường (AuthService),
-     * còn so sánh "=" và UNIQUE của SQLite phân biệt hoa thường. Lưu "Lan@Gmail.com" thì người đó không đăng nhập
-     * được bằng Firebase, và bấm Đăng ký sẽ sinh thêm 1 tài khoản Nhân viên trùng email.
-     */
+    // Email lưu chữ thường: Firebase tìm tài khoản theo email chữ thường, còn "=" và UNIQUE của SQLite phân biệt hoa thường.
     private static String normalizeEmail(String email) {
         String e = AuthService.blankToNull(email);
         return e == null ? null : e.toLowerCase(Locale.ROOT);

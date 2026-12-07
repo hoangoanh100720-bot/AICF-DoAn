@@ -1,16 +1,3 @@
-/**
- * LỊCH CA & ĐƠN TỪ - KHỐI 10, TV4. 3 thẻ:
- *
- *   Lịch ca (mọi người xem)        GET /api/hr/schedule?from=&to=   - xem theo tuần (thứ 2 -> chủ nhật), ca của mình có tem "Bạn"
- *     người có HR_MANAGE: "Xếp ca"   PUT /api/hr/schedule             (cùng người cùng ngày = sửa ca cũ)
- *                         chạm 1 ca -> sửa giờ / "Bỏ ca"  DELETE /api/hr/schedule/{id}
- *                         "Chép sang tuần sau"  POST /api/hr/schedule/copy-week (ngày đã có ca thì giữ nguyên)
- *   Đơn của tôi (ATTENDANCE)       GET /api/hr/requests/mine · POST /api/hr/requests · POST /api/hr/requests/{id}/cancel
- *     Xin nghỉ (LEAVE: từ ngày - đến ngày) hoặc tạm ứng (ADVANCE: số tiền); rút được khi chưa duyệt.
- *   Duyệt đơn (HR_MANAGE)          GET /api/hr/requests?status= · POST /api/hr/requests/{id}/decide
- *     Duyệt đơn nghỉ -> máy chủ bỏ các ca của người đó trong những ngày nghỉ; tạm ứng đã duyệt bị trừ vào thực lĩnh
- *     ở bảng công (màn Chấm công). Không tự duyệt đơn của chính mình (trừ chủ quán).
- */
 import { h, mount } from '../core/dom.js';
 import { can, dateTime, money, todayIso } from '../core/format.js';
 import { appState } from '../core/store.js';
@@ -23,18 +10,12 @@ import { icon } from '../ui/icons.js';
 const DOW = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 const REQ_STATUS = { PENDING: 'warn', APPROVED: 'ok', REJECTED: 'bad', CANCELLED: '' };
 
-/* ------------------------------ Tiện ích ngày ------------------------------ */
-
-/** Date -> "YYYY-MM-DD" theo giờ máy. */
 const isoOf = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return isoOf(d); };
-/** Thứ 2 của tuần chứa ngày iso. */
 const mondayOf = (iso) => addDays(iso, -((new Date(iso + 'T00:00:00').getDay() + 6) % 7));
-/** "2026-12-05" -> "05/12" */
 const dm = (iso) => iso.slice(8, 10) + '/' + iso.slice(5, 7);
 const hhmm = (t) => String(t || '').slice(0, 5);
 
-/** Nội dung ngắn của 1 đơn: "Nghỉ 06/12 – 07/12" / "Tạm ứng 200.000đ". */
 const what = (r) => (r.type === 'LEAVE'
   ? 'Nghỉ ' + dm(r.fromDate) + (r.toDate !== r.fromDate ? ' – ' + dm(r.toDate) : '')
   : 'Tạm ứng ' + money(r.amount));
@@ -60,11 +41,9 @@ export function render(ctx) {
   return h('section', { 'aria-label': 'Lịch ca & đơn' }, toolbar('Lịch ca & đơn'), seg, box);
 }
 
-/* ================================ Lịch ca ================================ */
-
 function scheduleTab(me, isHr) {
   let from = mondayOf(todayIso());
-  let people = null;   // danh sách nhân viên để xếp ca (lấy từ bảng công tháng - API của khối này)
+  let people = null;
   const label = h('strong');
   const list = h('div', null, spinner());
 
@@ -102,7 +81,6 @@ function scheduleTab(me, isHr) {
     return people;
   };
 
-  /** Xếp ca mới (s = null) hoặc sửa / bỏ ca đã có. */
   async function editSheet(s, day) {
     let list;
     try {
@@ -179,9 +157,6 @@ function scheduleTab(me, isHr) {
     list);
 }
 
-/* ================================ Đơn của tôi ================================ */
-
-/** Thẻ 1 đơn (dùng cho cả "Đơn của tôi" và "Duyệt đơn"). */
 function requestCard(r, showName, actions) {
   return h('div', { class: 'st-card', 'data-request': r.id },
     h('div', { class: 'st-card-row' }, h('strong', null, (showName ? r.fullName + ' · ' : '') + what(r)), pill(r.statusLabel, REQ_STATUS[r.status])),
@@ -226,7 +201,6 @@ function mineTab() {
     submitText: 'Gửi đơn',
     success: 'Đã gửi đơn - quản lý sẽ nhận thông báo',
     onSubmit: async (d) => {
-      // Gửi đúng phần của loại đơn đã chọn (máy chủ kiểm tra lại: nghỉ cần ngày, tạm ứng cần số tiền)
       const leave = d.type === 'LEAVE';
       await hrRepo.createRequest({
         type: d.type, reason: d.reason,
@@ -242,8 +216,6 @@ function mineTab() {
       icon('plus', 16), 'Gửi đơn')),
     list);
 }
-
-/* ================================ Duyệt đơn ================================ */
 
 function inboxTab(me) {
   const filters = { PENDING: 'Chờ duyệt', APPROVED: 'Đã duyệt', REJECTED: 'Từ chối' };

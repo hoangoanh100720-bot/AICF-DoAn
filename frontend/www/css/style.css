@@ -1,8 +1,3 @@
-/* =====================================================================
-   Web khach hang - cung ngon ngu thiet ke voi app nhan vien:
-   "ca phe rang" (nau espresso, kem sua, caramel), phong Be Vietnam Pro (dong goi san, khong tai tu ngoai),
-   the bo tron bong am, hat ca phe lam dau an, vet tron day coc lam hoa tiet. Mobile-first, tu doi sang che do toi.
-   ===================================================================== */
 @font-face { font-family: "Be Vietnam Pro"; src: url("../fonts/BeVietnamPro-Regular.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; }
 @font-face { font-family: "Be Vietnam Pro"; src: url("../fonts/BeVietnamPro-SemiBold.ttf") format("truetype"); font-weight: 500 600; font-style: normal; font-display: swap; }
 @font-face { font-family: "Be Vietnam Pro"; src: url("../fonts/BeVietnamPro-Bold.ttf") format("truetype"); font-weight: 700 900; font-style: normal; font-display: swap; }
@@ -81,13 +76,11 @@ a { color: var(--brand); }
 .icon { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .container { width: 100%; max-width: 1120px; margin: 0 auto; padding: 0 var(--gutter); }
 
-/* Logo tach ca phe */
 .logo {
   display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; color: #fff4e2; flex: none;
   background: linear-gradient(135deg, #efa64f, #b9611d); box-shadow: 0 6px 14px rgba(217, 134, 47, .4);
 }
 
-/* ---------- Nut ---------- */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: .5em;
   min-height: 46px; padding: 0 1.3em; border: 1px solid transparent; border-radius: 999px;
@@ -109,7 +102,6 @@ a { color: var(--brand); }
 }
 .icon-btn:hover { background: var(--surface-2); }
 
-/* ---------- The, anh mon, khung thay anh (mon chua co hinh), gia ---------- */
 .card {
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
   box-shadow: var(--shadow); overflow: hidden;
@@ -124,7 +116,6 @@ a { color: var(--brand); }
 .placeholder.tint-3 { background: linear-gradient(135deg, var(--surface-2), color-mix(in srgb, #7fa3c9 28%, var(--surface-2))); }
 .price { color: var(--brand-strong); font-weight: 700; white-space: nowrap; }
 
-/* ---------- Thanh tren, o tim, chip, the mon, bo dem, hop thoai keo len ---------- */
 .app-bar {
   position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 8px;
   padding: 6px 10px; background: color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line);
@@ -221,7 +212,6 @@ a { color: var(--brand); }
 .radio-row label:has(input:checked) { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 10%, var(--surface)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 22%, transparent); }
 .form-error { color: var(--bad); font-weight: 600; }
 
-/* ---------- Theo doi don / thanh toan ---------- */
 .track-card { padding: 18px; margin-bottom: 16px; }
 .track-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
 .status-badge { padding: .28em .95em; border-radius: 999px; font-weight: 700; font-size: .9rem; background: var(--surface-2); }
@@ -255,14 +245,12 @@ a { color: var(--brand); }
 .skeleton { height: 104px; border-radius: 18px; margin-bottom: 14px; background: linear-gradient(90deg, var(--surface-2), var(--surface), var(--surface-2)); background-size: 200% 100%; animation: shimmer 1.2s infinite; }
 @keyframes shimmer { to { background-position: -200% 0; } }
 
-/* ---------- Nut noi, o danh dau ---------- */
 .fab { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 40; box-shadow: var(--shadow-lg); }
 .checkbox-field { display: flex; align-items: center; gap: 10px; }
 .checkbox-field input { width: 20px; height: 20px; min-height: 0; padding: 0; flex: none; accent-color: var(--brand); }
 .checkbox-field label { margin: 0; }
 .field textarea { min-height: 72px; resize: vertical; }
 
-/* ---------- iPhone / iPad (Safari) ---------- */
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 /* O nhap chu nho hon 16px lam Safari tu phong to man hinh khi bam vao o (viewport user-scalable=no bi iOS bo qua) */
 @supports (-webkit-touch-callout: none) {

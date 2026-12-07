@@ -24,20 +24,9 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/**
- * TÙY CHỌN MÓN CÓ GIÁ - size M / L, topping trân châu... (giống AICF: ProductOptionService).
- *
- * <ul>
- *   <li>Chủ quán / quản lý thêm / sửa / xóa ở "Thực đơn & bàn" -> thẻ "Topping" (CRUD kế thừa {@link CrudService}).</li>
- *   <li>Nhân viên gọi món: app gửi optionIds của từng món, {@link #resolve} kiểm tra lại (áp đúng danh mục, còn bán,
- *       nhóm "chọn 1" chỉ 1 lựa chọn) rồi tính giá cộng thêm. Không tin giá app gửi lên.</li>
- *   <li>Tùy chọn đã có trong đơn thì không xóa được (bill cũ cần biết đã chọn gì, kho cần trừ đúng) - chỉ tắt "Đang bán".</li>
- * </ul>
- */
 @Service
 public class ProductOptionService extends CrudService<ProductOption, OptionRequest, OptionResponse> {
 
-    /** Tối đa số tùy chọn cho 1 món. */
     static final int MAX_PER_ITEM = 10;
 
     private final ProductOptionRepository options;
@@ -51,12 +40,9 @@ public class ProductOptionService extends CrudService<ProductOption, OptionReque
         this.ingredients = ingredients;
     }
 
-    /** Kết quả áp tùy chọn cho 1 món: chữ hiện trên bill ("Size L, Trân châu"), mã đã chọn, giá cộng thêm 1 phần. */
     public record Applied(String text, Set<Long> ids, long price) {
         public static final Applied NONE = new Applied(null, Set.of(), 0);
     }
-
-    // ============================== CRUD ==============================
 
     @Override
     protected String resourceName() {
@@ -73,7 +59,6 @@ public class ProductOptionService extends CrudService<ProductOption, OptionReque
         return Sort.by("groupName", "sortOrder", "id");
     }
 
-    /** Danh sách (kèm tên danh mục, nguyên liệu trong 1 câu truy vấn); ?categoryId=2 = chỉ tùy chọn áp cho món thuộc danh mục 2. */
     @Override
     @Transactional(readOnly = true)
     public List<OptionResponse> findAll(Map<String, String> filters) {
@@ -114,7 +99,6 @@ public class ProductOptionService extends CrudService<ProductOption, OptionReque
         o.setSortOrder(r.sortOrder());
     }
 
-    /** Đã có trong đơn -> không xóa (bill cũ mất thông tin topping, kho trừ sai); hướng dẫn tắt "Đang bán". */
     @Override
     protected void beforeDelete(ProductOption o) {
         long used = options.countOrderUses(o.getId());
@@ -135,12 +119,6 @@ public class ProductOptionService extends CrudService<ProductOption, OptionReque
                 o.getIngredientQty(), o.isAvailable(), o.isSoldOut(), o.getSortOrder());
     }
 
-    // ============================== Áp tùy chọn khi gọi món ==============================
-
-    /**
-     * Kiểm tra và tính tùy chọn cho 1 món khi gọi món (chạy trong giao dịch của OrderService).
-     * Sai thì báo lỗi rõ ràng để nhân viên làm mới thực đơn / chọn lại.
-     */
     public Applied resolve(Product p, List<Long> optionIds) {
         if (optionIds == null || optionIds.isEmpty()) {
             return Applied.NONE;

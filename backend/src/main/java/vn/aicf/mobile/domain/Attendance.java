@@ -13,7 +13,6 @@ import vn.aicf.mobile.common.BaseEntity;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
-/** Bảng ATTENDANCE - 1 lần chấm công (vào ca, nghỉ giữa ca, ra ca) của 1 người trong 1 ngày.  [Khối 10 - TV4] */
 @Getter
 @Setter
 @Entity
@@ -33,7 +32,6 @@ public class Attendance extends BaseEntity {
     @Column(name = "check_out")
     private LocalDateTime checkOut;
 
-    /** Đang nghỉ giữa ca từ lúc này; null = không nghỉ. */
     @Column(name = "break_start")
     private LocalDateTime breakStart;
 

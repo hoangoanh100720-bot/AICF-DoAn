@@ -1,18 +1,8 @@
-/**
- * CÀI ĐẶT QUÁN & AI (chỉ chủ quán):
- *  - Thông tin quán: PUT /api/settings/shop (tên quán hiện trên thanh trên + màn đăng nhập; giờ mở cửa -> nhãn "Đang mở cửa")
- *  - Tài khoản nhận tiền (VietQR): PUT /api/settings/bank -> màn Thanh toán hiện mã QR chuyển khoản đúng số tiền
- *    (đã nối SePay: nút "Lấy tài khoản đã liên kết trên SePay" gửi {fromSePay: true})
- *  - SePay: PUT /api/settings/sepay (API Token) -> tiền chuyển khoản về thì app tự báo "Đã thu"
- *  - Trợ lý AI: chọn Gemini / Claude, model, khóa API (PUT /api/settings/ai). Máy chủ không bao giờ trả lại khóa,
- *    chỉ cho biết đã nhập hay chưa; để trống ô khóa = giữ khóa cũ.
- */
 import { h, mount } from '../core/dom.js';
 import { appState } from '../core/store.js';
 import { settingsRepo } from '../data/repositories.js';
 import { errorState, formFields, readForm, showFieldErrors, spinner, toast, toolbar } from '../ui/components.js';
 
-/** Ngân hàng phổ biến và mã BIN (mã ngân hàng theo NAPAS, nằm trong mã VietQR). */
 const BANKS = [
   ['970436', 'Vietcombank'], ['970415', 'VietinBank'], ['970418', 'BIDV'], ['970405', 'Agribank'],
   ['970407', 'Techcombank'], ['970422', 'MB Bank'], ['970416', 'ACB'], ['970432', 'VPBank'],
@@ -49,11 +39,8 @@ export function render() {
       return;
     }
     const aiFields = [
-      { name: 'provider', label: 'Dịch vụ AI', type: 'select', required: true, options: [{ value: 'gemini', label: 'Google Gemini' }, { value: 'claude', label: 'Anthropic Claude' }] },
       { name: 'geminiModel', label: 'Model Gemini' },
       { name: 'geminiApiKey', label: 'Khóa API Gemini', type: 'password', hint: ai.geminiKeySet ? '✓ Đã có khóa - để trống để giữ nguyên' : 'Chưa có khóa (lấy tại aistudio.google.com)' },
-      { name: 'claudeModel', label: 'Model Claude' },
-      { name: 'claudeApiKey', label: 'Khóa API Claude', type: 'password', hint: ai.claudeKeySet ? '✓ Đã có khóa - để trống để giữ nguyên' : 'Chưa có khóa (lấy tại console.anthropic.com)' },
     ];
     mount(box,
       section('Thông tin quán', SHOP_FIELDS, shop, async (data) => {
@@ -81,10 +68,6 @@ export function render() {
   return h('section', { 'aria-label': 'Cài đặt' }, toolbar('Cài đặt quán & AI'), box);
 }
 
-/**
- * Tài khoản nhận tiền: gõ tay, hoặc (đã nối SePay) bấm 1 nút lấy tài khoản đã liên kết trên SePay
- * - ngân hàng chỉ nhận qua tài khoản ảo (vd BIDV) thì máy chủ tự lấy số tài khoản ảo, để SePay thấy tiền về.
- */
 function bankSection(bank, sepay, reload) {
   const form = section('Tài khoản nhận tiền (VietQR)', BANK_FIELDS, bank.configured ? bank : { bankBin: '970436' }, async (data) => {
     const name = (BANKS.find(([bin]) => bin === data.bankBin) || [])[1] || '';
@@ -109,10 +92,6 @@ function bankSection(bank, sepay, reload) {
   return form;
 }
 
-/**
- * SePay: tự xác nhận "đã thu" khi tiền chuyển khoản về (hướng dẫn từng bước: docs/Huong-dan-SePay.md).
- * Chỉ cần API Token (máy chủ hỏi SePay, chạy được cả ở localhost); máy chủ không trả lại token - ô để trống = giữ nguyên.
- */
 function sepaySection(st, reload) {
   const fields = [
     { name: 'apiToken', label: 'API Token SePay', type: 'password', autocomplete: 'off',
@@ -136,7 +115,6 @@ function sepaySection(st, reload) {
     : 'Chưa nối SePay: nhân viên tự kiểm tra tiền về rồi bấm xác nhận.')));
 }
 
-/** 1 thẻ form cài đặt (dùng lại cách vẽ ô nhập của formSheet). */
 function section(title, fields, initial, onSave) {
   const btn = h('button', { class: 'btn btn-primary btn-block', type: 'submit' }, 'Lưu');
   const err = h('p', { class: 'form-error', role: 'alert' });

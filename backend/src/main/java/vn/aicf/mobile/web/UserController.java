@@ -25,19 +25,6 @@ import vn.aicf.mobile.web.dto.UserDtos.UserResponse;
 
 import java.util.List;
 
-/**
- * API NGƯỜI DÙNG.
- * <pre>
- *   GET  /api/users/me            hồ sơ của tôi                         (đã đăng nhập)
- *   PUT  /api/users/me            sửa hồ sơ                             (đã đăng nhập)
- *   PUT  /api/users/me/password   đổi mật khẩu                          (đã đăng nhập)
- *   GET  /api/users               danh sách tài khoản của quán          (quyền USER_MANAGE)
- *   POST /api/users               tạo tài khoản cho nhân viên           (quyền USER_MANAGE) 201
- *   PUT  /api/users/{id}          đổi vai trò / khóa / cấp lại mật khẩu (quyền USER_MANAGE)
- * </pre>
- * Ngoài chủ quán, người có quyền chỉ thao tác được trên tài khoản nhân viên (kiểm tra trong UserService).
- * {@code @AuthenticationPrincipal AuthUser me}: Spring đưa vào người dùng đang đăng nhập (do JwtAuthFilter xác định).
- */
 @Tag(name = "02. Người dùng", description = "Hồ sơ cá nhân và tài khoản của người trong quán")
 @RestController
 @RequestMapping("/api/users")

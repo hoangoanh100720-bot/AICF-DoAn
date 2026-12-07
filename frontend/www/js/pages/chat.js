@@ -1,9 +1,3 @@
-/**
- * TRỢ LÝ AI (giống mục "Hỏi đáp" của Trợ lý trong app nhân viên AICF): bong bóng chat, câu hỏi gợi ý,
- * ô nhập tự giãn, Enter để gửi. AI chỉ ĐỌC dữ liệu thật của quán (thực đơn, bàn, bill đang mở;
- * doanh thu chỉ với chủ quán / quản lý).
- *   GET /api/chat/status · GET /api/chat · POST /api/chat · DELETE /api/chat
- */
 import { h, mount } from '../core/dom.js';
 import { chatRepo } from '../data/repositories.js';
 import { confirmBox, pill, toastError, toolbar } from '../ui/components.js';

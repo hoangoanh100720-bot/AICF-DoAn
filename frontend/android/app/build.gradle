@@ -9,17 +9,9 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
         versionName "1.0"
-        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
-        // Kiểm thử giao diện: xóa dữ liệu app trước MỖI bài (luôn bắt đầu ở màn đăng nhập), xem LoginScreenTest
-        testInstrumentationRunnerArguments clearPackageData: "true"
         aaptOptions {
-             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
-             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
-    }
-    testOptions {
-        execution "ANDROIDX_TEST_ORCHESTRATOR"
     }
     buildTypes {
         release {
@@ -41,24 +33,16 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
-    testImplementation "junit:junit:$junitVersion"
-    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
-    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
-    androidTestImplementation "androidx.test.espresso:espresso-web:$androidxEspressoCoreVersion"   // kiểm thử trang web trong WebView
-    androidTestImplementation "androidx.test:runner:1.7.0"
-    androidTestUtil "androidx.test:orchestrator:1.6.1"
     implementation project(':capacitor-cordova-android-plugins')
 }
 
 apply from: 'capacitor.build.gradle'
 
-// Chép giao diện app (frontend/www: HTML, CSS, JS) vào assets/public trước mỗi lần build.
-// Nhờ vậy sửa code trong frontend/www rồi bấm Run trong Android Studio là app có bản mới,
-// không cần chạy "npx cap sync". cordova.js / cordova_plugins.js là 2 file rỗng Capacitor cần có.
+// cordova.js / cordova_plugins.js: 2 file rỗng Capacitor cần có trong assets/public.
 def webDir = file('../../www')
 def publicDir = file('src/main/assets/public')
 tasks.register('copyWebAssets', Sync) {
-    from(webDir) { exclude 'build/**', '.gradle/**' }   // phòng hờ: không chép thư mục build vào app
+    from(webDir) { exclude 'build/**', '.gradle/**' }
     into publicDir
     preserve { include 'cordova.js', 'cordova_plugins.js' }
     doLast {

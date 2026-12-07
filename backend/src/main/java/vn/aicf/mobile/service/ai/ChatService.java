@@ -17,22 +17,8 @@ import vn.aicf.mobile.web.dto.ChatDtos.MessageResponse;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
-/**
- * ĐIỀU PHỐI CHAT AI (tận dụng thiết kế "AssistantChatService" + "AssistantLlm" của dự án AICF):
- * <ol>
- *   <li>Lưu câu hỏi vào bảng chat_messages.</li>
- *   <li>Nếu đã có khóa API của dịch vụ đang chọn -> hỏi AI thật ({@link LlmProvider}).
- *       AI thật lỗi (mất mạng, hết hạn mức...) -> tự chuyển sang chế độ cơ bản và báo cho người dùng.</li>
- *   <li>Chưa có khóa -> trả lời bằng {@link OfflineAssistant}.</li>
- *   <li>Lưu câu trả lời.</li>
- * </ol>
- * Gọi AI qua mạng có thể mất vài giây nên KHÔNG đặt trong giao dịch CSDL; mỗi lần đọc/ghi chỉ mở 1 giao dịch ngắn
- * (TransactionTemplate) để SQLite không bị khóa lâu.
- */
 @Slf4j
 @Service
 public class ChatService {
@@ -44,22 +30,19 @@ public class ChatService {
     private final UserRepository users;
     private final AiToolRegistry tools;
     private final OfflineAssistant offline;
-    private final AiSettings aiSettings;
     private final SettingsService settings;
     private final TransactionTemplate tx;
-    private final Map<String, LlmProvider> providers = new LinkedHashMap<>();
+    private final LlmProvider llm;
 
-    /** Spring tự tiêm DANH SÁCH mọi bean LlmProvider (Gemini, Claude...) -> ghép thành bảng tra theo id. */
     public ChatService(ChatMessageRepository messages, UserRepository users, AiToolRegistry tools, OfflineAssistant offline,
-                       AiSettings aiSettings, SettingsService settings, TransactionTemplate tx, List<LlmProvider> providers) {
+                       SettingsService settings, TransactionTemplate tx, LlmProvider llm) {
         this.messages = messages;
         this.users = users;
         this.tools = tools;
         this.offline = offline;
-        this.aiSettings = aiSettings;
         this.settings = settings;
         this.tx = tx;
-        providers.forEach(p -> this.providers.put(p.id(), p));
+        this.llm = llm;
     }
 
     public ChatReply chat(AuthUser user, String message) {
@@ -73,10 +56,9 @@ public class ChatService {
         String reply = null;
         String mode = "OFFLINE";
         String notice = null;
-        LlmProvider provider = provider();
-        if (provider != null && provider.hasKey()) {
+        if (llm.hasKey()) {
             try {
-                reply = provider.chat(new LlmRequest(user, history, msg, systemPrompt(user), tools.availableFor(user)));
+                reply = llm.chat(new LlmRequest(user, history, msg, systemPrompt(user), tools.availableFor(user)));
                 mode = "LLM";
             } catch (Exception e) {
                 if (e instanceof InterruptedException) {
@@ -94,12 +76,10 @@ public class ChatService {
     }
 
     public ChatStatus status(AuthUser user) {
-        LlmProvider p = provider();
-        boolean llm = p != null && p.hasKey();
-        return new ChatStatus(llm ? "LLM" : "OFFLINE", llm ? p.id() + " / " + p.model() : null, offline.suggestions(user));
+        boolean ready = llm.hasKey();
+        return new ChatStatus(ready ? "LLM" : "OFFLINE", ready ? llm.id() + " / " + llm.model() : null, offline.suggestions(user));
     }
 
-    /** Lịch sử chat (cũ trước, mới sau) để app hiển thị. */
     public List<MessageResponse> history(AuthUser user, int limit) {
         List<ChatMessage> latest = tx.execute(s ->
                 messages.findByUserIdOrderByIdDesc(user.id(), PageRequest.of(0, Math.max(1, Math.min(limit, 200)))));
@@ -115,19 +95,10 @@ public class ChatService {
         tx.executeWithoutResult(s -> messages.deleteAllOfUser(user.id()));
     }
 
-    /** true nếu dịch vụ AI đang chọn đã có khóa (dùng cho /api/shop). */
     public boolean llmReady() {
-        LlmProvider p = provider();
-        return p != null && p.hasKey();
+        return llm.hasKey();
     }
 
-    // ------------------------------------------------------------------
-
-    private LlmProvider provider() {
-        return providers.get(aiSettings.provider());
-    }
-
-    /** Lời dặn hệ thống: AI là ai, đang nói chuyện với ai, hôm nay ngày mấy, quy tắc trả lời. */
     private String systemPrompt(AuthUser user) {
         LocalDate today = LocalDate.now();
         String who = user.fullName() + " (" + user.role().label().toLowerCase() + " của quán)";

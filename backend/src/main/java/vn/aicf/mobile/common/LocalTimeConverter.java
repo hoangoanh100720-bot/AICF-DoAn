@@ -6,10 +6,6 @@ import jakarta.persistence.Converter;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 
-/**
- * Chuyển LocalTime (Java) <-> TEXT 'HH:mm' (SQLite) cho giờ bắt đầu / kết thúc ca trong lịch làm việc.
- * Lưu 'HH:mm' (không giây) thì '07:00' < '13:30' so theo chữ cũng đúng thứ tự giờ.            [Khối 10 - TV4]
- */
 @Converter(autoApply = true)
 public class LocalTimeConverter implements AttributeConverter<LocalTime, String> {
 
